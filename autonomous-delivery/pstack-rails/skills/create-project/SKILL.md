@@ -1,0 +1,288 @@
+---
+name: create-project
+description: >-
+  Plan a body of work of three or more tickets as a graph cut for parallel
+  work: find the seams, decide which foundations earn their own ticket, cut
+  features vertically, record what each blocker waits for, check the graph
+  with a script, draw the system and the waves on a Claude Whiteboard, then
+  file every ticket through `create-task`. Use when asked to plan, break down,
+  scope or file a project, an epic, a programme or a feature too big for one
+  ticket, to add tickets to a project planned this way, or to re-plan one
+  after a wave lands. For one ticket use `pstack-rails:create-task`. For a
+  roadmap of external deadlines use `company-ops:create-roadmap`.
+---
+
+# Planning a project
+
+A ticket waits only on what it needs. Tickets cut in the order someone
+thought of them come out as a chain, and a chain is built by one agent at a
+time however many are free. This skill cuts the work so that most tickets can
+start as soon as a small first wave lands, and leaves a picture in the
+tracker of what can start today.
+
+One rule decides every cut: **slice horizontally only what is shared, and
+vertically everything else.**
+
+**Tracker.** Read the **Tracker** section of `.pstack-rails/config.md`. When
+its adapter is `none` (or missing), this workspace works without tickets: say
+so in one line and stop. Otherwise read the adapter it names in
+`${CLAUDE_PLUGIN_ROOT}/trackers/`. Every read, create, link and update below
+goes through it.
+
+## Input
+
+$ARGUMENTS: a brief, a roadmap or whiteboard link, or the key of a container
+to re-plan. With the key of a container that is already planned, start at
+step 11.
+
+## 1. Say what the project is
+
+Read the repos the work covers on current `main` (`git -C <repo> pull`
+first). Write the problem and the outcome in three to five sentences. This
+opens the project description.
+
+## 2. List the seams
+
+A seam is a place where two parts meet: an API contract, a port, a table, an
+event, a tool registry, a UI shell, a file format. For each seam write its
+two sides and what crosses it. Seams are where parallel work joins up later,
+so each one gets an owner in step 4.
+
+## 3. Decide the foundations
+
+Walk the six kinds. Each is a candidate for its own ticket, nothing more.
+
+| Kind | Example | Ticket `kind` |
+| --- | --- | --- |
+| Scaffold | repo, gates, CI, a deploy from empty | `scaffold` |
+| Infrastructure | DNS, a queue, a bucket, credentials, a console app | `setup` when only a person can do it, else `scaffold` |
+| Database schema | tables several features read or write | `contracts`, only when the data shape is decided |
+| Abstractions | ports with in-memory fakes and contract tests, a tool registry, a UI shell | `contracts` |
+| Test harness | fixtures, seeded data, test identities, a leak or security suite | `contracts` |
+| Verified core | a proved rule set other parts call | `core` |
+
+A candidate gets its own ticket only when all three hold:
+
+1. Two or more tickets consume it.
+2. It can be proven on its own, with no feature built.
+3. It is a bottleneck by nature: a long lead time, a wait on a person, or a
+   file many tickets would edit.
+
+A candidate that fails any of the three stays inside the first feature that
+needs it. One ticket per layer rebuilds the chain one level down.
+
+When the data shape isn't decided, there is no schema ticket: each feature
+owns its tables in its own timestamp-named migration.
+
+## 4. Cut the tickets
+
+| `kind` | What it is | May block many tickets |
+| --- | --- | --- |
+| `setup` | Work only a person can do: a console, a credential, a decision | yes |
+| `scaffold` | Repo, gates, deploy path | yes |
+| `contracts` | The seams: schema, ports with fakes, registry, shell, fixtures | yes |
+| `core` | Shared logic proven on its own | yes |
+| `spike` | A question answered by a prototype | yes |
+| `feature` | One behaviour a user can see | no |
+| `integration` | Fakes swapped for real parts, the end-to-end check, stage QA | no |
+| `docs` | Recipes, guides, `AGENTS.md` | never blocks anything |
+
+- **Features are vertical.** One per behaviour a user can see, each built
+  against the seams and their fakes, each provable alone.
+- **Every seam has one owner**, a `contracts` ticket or the first feature
+  that needs it. The owner ships the fake with the seam, so the other side
+  starts as soon as the owner lands.
+- **Each ticket owns paths.** Write them in the ticket's Tech decisions; the
+  rest of the project's paths go in its **Do not touch**. Two tickets in the
+  same wave never own the same path. A file many tickets would edit (a route
+  table, a migration journal, a registry) is split to one file per ticket by
+  the `contracts` ticket.
+- **A person's work is its own `setup` ticket**, never a step inside a build
+  ticket. Only the tickets that need what it produces wait for it.
+- **The riskiest thing nobody has proven is a `spike`**. It waits for
+  nothing but a `setup` ticket whose credential it cannot run without.
+- **Titles say what the ticket delivers.** "Name 1, Name 2, Name 3" is a
+  chain written down: cut again.
+
+## 5. Write the graph
+
+One JSON plan, kept in the session's scratch folder until the tickets exist:
+
+```json
+{"tickets": [
+  {"key": "A", "title": "Repo and gates", "kind": "scaffold", "blockedBy": []},
+  {"key": "B", "title": "Sync", "kind": "feature",
+   "blockedBy": [{"key": "A", "artifact": "deploy path"}]}
+]}
+```
+
+`key` is a short label until the ticket has a tracker key.
+
+A blocker goes in only with its **artifact**: the thing from that ticket this
+one cannot start without, such as "the `Store` port and its fake" or "the
+bot's token". "Comes first", "same area" and "builds on" are not artifacts.
+When you cannot name one, there is no blocker. A blocker in another container
+counts and is written the same way, with that ticket in the plan.
+
+## 6. Check it
+
+```sh
+"${CLAUDE_PLUGIN_ROOT}/scripts/graph" < plan.json
+```
+
+It prints the waves, the depth (waves), the width (the largest wave), the
+critical path and the flags.
+
+| Exit | Meaning | Do |
+| --- | --- | --- |
+| 0 | No flags | Go on |
+| 1 | Flags | Re-cut to clear each one. A flag that stands is shown to the user in step 8 with its reason |
+| 2 | A cycle, an unknown or duplicate key, an unknown kind, or JSON that is not a plan | Fix the plan |
+
+| Flag | Usual re-cut |
+| --- | --- |
+| `chain` | Find the seam between two neighbours on the critical path, give it an owner with a fake, and let both build against it |
+| `narrow` | The same: nothing can run side by side |
+| `fan-out` | Move what the others wait for out of that feature into a `contracts` or `core` ticket |
+| `docs blocks` | Remove the blocker. What the build needs from the docs ticket is a contract: put it in a `contracts` ticket |
+| `no artifact` | Name the artifact, or remove the blocker |
+| `late setup` | Remove the blocker, so the person can start on day one |
+
+Never clear a flag by merging tickets to change the count, or by relabelling
+a `feature` as a foundation.
+
+## 7. Plan the person's time
+
+List every step only the user can do: each `setup` ticket, each decision, and
+the stage QA at the end of each ticket. A `setup` ticket waits only on
+another `setup` ticket, so the person's work starts today.
+
+A wave of five tickets ends in five QA runs. Ask the user how many they take
+at once when the largest wave is more than three, split the wave into batches
+of that size, and say so in the plan.
+
+Tickets in wave 3 or later that depend on a `spike` are filed as **stubs**:
+Problem statement, Context, Goals, Non-goals and Acceptance criteria, with
+"Design after <KEY> lands" as the whole of Functional requirements. They are
+completed in step 11.
+
+## 8. Show the plan
+
+Required for three or more tickets, in this order:
+
+1. The problem and outcome from step 1.
+2. **The whiteboard**: one Claude Whiteboard artifact titled "<project>:
+   plan", made with the Artifact tool's Whiteboard type and filled by the
+   instructions that type returns. Give the user its link. It has two
+   sections:
+   - **System**: a block per part, an arrow per flow of data, and each seam
+     labelled with the ticket that owns it.
+   - **Waves**: a column per wave, a block per ticket (key, kind, title),
+     and an arrow per blocker labelled with its artifact. `setup` tickets
+     are marked as the person's. Which wave a ticket sits in comes from
+     `scripts/graph`, never from judgement.
+3. **The wave summary**: the output of `scripts/graph`, pasted as printed.
+4. One line per ticket: key, kind, title, and "waits for <KEY>: <artifact>"
+   for each blocker.
+5. The person's steps from step 7.
+6. Each flag that stands, with its reason.
+
+When the user asked for the project in this session and no flag stands, the
+ask is the yes: go on. A plan with a flag waits for the user's answer on each
+one. File nothing before that.
+
+When the session has no Whiteboard type, draw both sections as ASCII in
+fenced blocks, say so, and put them in the project description in step 10.
+
+## 9. File it
+
+Create the container, or reuse the one named. Check it is open.
+
+File each ticket through `${CLAUDE_PLUGIN_ROOT}/skills/create-task/SKILL.md`,
+wave by wave, so a blocker has its key before the ticket that waits for it.
+On top of that skill's sections:
+
+- **Context** gains a `**Blocked by**` list, one line per blocker:
+  "<KEY>: <artifact>". A ticket with no blockers says "**Blocked by:**
+  nothing. It can start now."
+- **Tech decisions** names the paths the ticket owns, and **Do not touch**
+  names the rest of the project's paths, as in step 4.
+- The ticket's own diagram (ASCII, by `create-task`'s rules) shows its part
+  of the system and the seams it meets, and Context links the whiteboard.
+
+Then link each blocker with the adapter (`blocks`), and replace the labels
+with the tracker keys in the plan and on the whiteboard.
+
+A re-plan of an existing container changes its tickets and blockers only on
+the user's yes, shown as a list of each change first.
+
+## 10. Write the project description
+
+The plan lives where anyone opening the project sees it first:
+
+| Adapter | Where |
+| --- | --- |
+| `linear` | The Project's description |
+| `jira` | The Epic's description |
+| `github-issues` | The parent issue's body, or the milestone's description |
+
+When the adapter cannot write there, file a ticket titled "<project>: plan"
+in the container, put the plan in it, and say so.
+
+```
+<problem and outcome>
+
+Plan on a whiteboard: <whiteboard link>
+
+## Waves
+
+<output of scripts/graph, with tracker keys>
+
+## Blockers
+
+| Ticket | Waits for | Artifact |
+| --- | --- | --- |
+
+## The person's steps
+
+<each setup ticket, decision and QA batch>
+```
+
+Run `scripts/graph` once more with the tracker keys and paste that output.
+A wave list typed by hand is wrong by the second edit. Share the whiteboard
+with whoever can open the project, or say that the user must.
+
+## 11. Keep it true
+
+Three skills run this step, so nobody has to remember it: `ship-task` when a
+ticket of the project reaches `done`, `create-task` when a ticket is filed
+into it, and this skill when asked to re-plan. `curate-task` re-tests the
+blockers of the one ticket it curates.
+
+1. Rebuild the JSON plan from the tracker: every open ticket in the
+   container, each open ticket outside it that blocks one of them, its kind,
+   and its blockers with the artifact from its `**Blocked by**` list. Done
+   tickets leave the plan, and so does a blocker that is done.
+2. Run `scripts/graph`. Handle its exit as in step 6.
+3. Replace the **Waves**, **Blockers** and **The person's steps** sections
+   of the project description. They cover open work only. On the same whiteboard, move the tickets to their new waves,
+   mark the done ones, and redraw the System section when a seam moved.
+   Never start a second whiteboard for the same project.
+4. Complete each stub whose spike landed, through `create-task`.
+5. Test each remaining blocker against what landed: does the ticket still
+   need that artifact? Remove one that fails, on the user's yes.
+
+Done when the open blockers in the tracker, the `**Blocked by**` list of
+each open ticket, the project description and the whiteboard say the same
+thing. A done ticket keeps its links and its text as history.
+
+## Anti-patterns
+
+- A blocker with no artifact
+- A ticket per layer: "schema", then "API", then "UI"
+- A docs ticket that anything waits for
+- A person's console work buried in a build ticket
+- Two tickets in one wave editing the same file
+- Waves placed by eye, not from the output of `scripts/graph`
+- A second whiteboard for a project that has one
+- Every late ticket designed in full before the spike it depends on lands

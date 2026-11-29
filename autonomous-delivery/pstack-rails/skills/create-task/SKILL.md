@@ -5,9 +5,10 @@ description: >-
   can build it without guessing: seven fixed sections, facts and required
   changes only, values spelled out, tables for mappings, and acceptance
   criteria that are tests. Use when asked to file, write or open a ticket or
-  issue, update one whose scope changed, break work into sub-tasks, or clean
-  up a ticket that describes a design that no longer holds. To build a filed
-  ticket use `pstack-rails:implement-task`.
+  issue, update one whose scope changed, slice one ticket into sub-tasks,
+  or clean up a ticket that describes a design that no longer holds. To plan
+  work of three or more tickets use `pstack-rails:create-project`. To build a
+  filed ticket use `pstack-rails:implement-task`.
 ---
 
 # Writing a task
@@ -55,8 +56,8 @@ type signatures and diagrams, where they are the notation.
 ## The seven sections
 
 Every task and sub-task has these, in this order, all required. The only extra
-section is **Slicing**, after Tech decisions, when the work spans more than
-one PR.
+section is **Slicing**, after Tech decisions, when this ticket's own work
+spans more than one PR.
 
 ```
 ## Problem statement
@@ -127,7 +128,40 @@ Each line lives in exactly one of Acceptance criteria (what gets proven), the
 technical brief (what the plan assumes) and Tech decisions (what is known
 about how).
 
-**Slicing**: one line per PR, in merge order, with each sub-task's key.
+**Slicing**: one line per PR of this ticket, with its sub-task's key and
+what it waits for: "waits for <KEY>: <artifact>", the thing from that slice
+this one cannot start without, or "can start now". Slices that wait on
+nothing are built side by side. List them in merge order only where one
+waits on another: the order someone thought of them is not a dependency.
+
+## One ticket, or a project
+
+This skill writes one ticket. Hand the request to
+`${CLAUDE_PLUGIN_ROOT}/skills/create-project/SKILL.md`, and say that you did,
+when any of these holds:
+
+- the work needs three or more tickets, each with its own goals and
+  acceptance criteria. Slices that share this ticket's criteria stay here as
+  sub-tasks, however many can run side by side;
+- the slices meet at a seam (a contract, a schema, a shared file) that needs
+  an owner before they can be built apart;
+- you are about to number titles ("Name 1", "Name 2").
+
+**A ticket filed into a planned project.** When the container's description
+has a **Waves** section, the ticket joins that plan:
+
+- Each blocker goes in Context under `**Blocked by**`, one line per blocker:
+  "<KEY>: <artifact>", the thing from that ticket this one cannot start
+  without. A blocker you cannot name an artifact for is not a blocker.
+- Before filing, run step 11 of `create-project` with the new ticket in the
+  plan. A flag the ticket adds is shown to the user, and the ticket waits
+  for their answer.
+- After filing, finish step 11 in the same session, so the waves come back
+  redrawn, in the description and on the project's whiteboard, with the new
+  ticket in them. Show them.
+- A stub that `create-project` files for work behind a spike is the one
+  exception to the seven sections: its Functional requirements is the line
+  "Design after <KEY> lands", and it has no Tech decisions yet.
 
 ## Values, not shapes
 
