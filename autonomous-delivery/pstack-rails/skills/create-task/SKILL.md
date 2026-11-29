@@ -153,9 +153,15 @@ has a **Waves** section, the ticket joins that plan:
 - Each blocker goes in Context under `**Blocked by**`, one line per blocker:
   "<KEY>: <artifact>", the thing from that ticket this one cannot start
   without. A blocker you cannot name an artifact for is not a blocker.
-- After filing, run step 11 of `create-project` in the same session, so the
-  waves come back redrawn, in the description and on the project's
-  whiteboard, with the new ticket in them. Show them.
+- Before filing, run step 11 of `create-project` with the new ticket in the
+  plan. A flag the ticket adds is shown to the user, and the ticket waits
+  for their answer.
+- After filing, finish step 11 in the same session, so the waves come back
+  redrawn, in the description and on the project's whiteboard, with the new
+  ticket in them. Show them.
+- A stub that `create-project` files for work behind a spike is the one
+  exception to the seven sections: its Functional requirements is the line
+  "Design after <KEY> lands", and it has no Tech decisions yet.
 
 ## Values, not shapes
 

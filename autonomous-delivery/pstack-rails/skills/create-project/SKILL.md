@@ -137,7 +137,7 @@ critical path and the flags.
 | --- | --- | --- |
 | 0 | No flags | Go on |
 | 1 | Flags | Re-cut to clear each one. A flag that stands is shown to the user in step 8 with its reason |
-| 2 | A cycle, an unknown or duplicate key, an unknown kind | Fix the plan |
+| 2 | A cycle, an unknown or duplicate key, an unknown kind, or JSON that is not a plan | Fix the plan |
 
 | Flag | Usual re-cut |
 | --- | --- |
@@ -154,8 +154,8 @@ a `feature` as a foundation.
 ## 7. Plan the person's time
 
 List every step only the user can do: each `setup` ticket, each decision, and
-the stage QA at the end of each ticket. `setup` tickets sit in wave 1 and
-start today.
+the stage QA at the end of each ticket. A `setup` ticket waits only on
+another `setup` ticket, so the person's work starts today.
 
 A wave of five tickets ends in five QA runs. Ask the user how many they take
 at once when the largest wave is more than three, split the wave into batches
@@ -206,7 +206,7 @@ On top of that skill's sections:
   "<KEY>: <artifact>". A ticket with no blockers says "**Blocked by:**
   nothing. It can start now."
 - **Tech decisions** names the paths the ticket owns, and **Do not touch**
-  names the paths its wave-mates own.
+  names the rest of the project's paths, as in step 4.
 - The ticket's own diagram (ASCII, by `create-task`'s rules) shows its part
   of the system and the seams it meets, and Context links the whiteboard.
 
@@ -260,19 +260,21 @@ into it, and this skill when asked to re-plan. `curate-task` re-tests the
 blockers of the one ticket it curates.
 
 1. Rebuild the JSON plan from the tracker: every open ticket in the
-   container, its kind, and its blockers with the artifact from its
-   `**Blocked by**` list. Done tickets leave the plan.
+   container, each open ticket outside it that blocks one of them, its kind,
+   and its blockers with the artifact from its `**Blocked by**` list. Done
+   tickets leave the plan, and so does a blocker that is done.
 2. Run `scripts/graph`. Handle its exit as in step 6.
-3. Replace the **Waves** and **Blockers** sections of the project
-   description. On the same whiteboard, move the tickets to their new waves,
+3. Replace the **Waves**, **Blockers** and **The person's steps** sections
+   of the project description. They cover open work only. On the same whiteboard, move the tickets to their new waves,
    mark the done ones, and redraw the System section when a seam moved.
    Never start a second whiteboard for the same project.
 4. Complete each stub whose spike landed, through `create-task`.
 5. Test each remaining blocker against what landed: does the ticket still
    need that artifact? Remove one that fails, on the user's yes.
 
-Done when the tracker's blockers, each ticket's `**Blocked by**` list, the
-project description and the whiteboard say the same thing.
+Done when the open blockers in the tracker, the `**Blocked by**` list of
+each open ticket, the project description and the whiteboard say the same
+thing. A done ticket keeps its links and its text as history.
 
 ## Anti-patterns
 

@@ -147,7 +147,10 @@ Tell the user the same, in one line each.
   on the user's yes) and say so.
 - **Questions open**: leave it in `backlog`, assigned to the author. When
   they answer, apply the answers they accepted to the commitment and run this
-  skill again; a re-run only redoes the design if the answers changed what
+  skill again. A blocker they agreed to remove loses its link and its
+  `**Blocked by**` line, and in a planned project (a **Waves** section in the
+  container's description) step 11 of
+  `${CLAUDE_PLUGIN_ROOT}/skills/create-project/SKILL.md` runs after it; a re-run only redoes the design if the answers changed what
   gets delivered.
 
 Done when the ticket is `ready` (or `curated`) with all seven sections, or
