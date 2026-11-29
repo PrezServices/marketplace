@@ -182,6 +182,10 @@ The ticket you hold still finishes.
   (`git -C <repo> worktree remove ../tickets/<branch>/<repo>`, after
   `git status` there is clean) and the empty `tickets/<branch>/`.
 - At a meta-repo root, the submodule pointer moves in its own PR.
+- When the ticket's container has a **Waves** section in its description, it
+  is a planned project: run step 11 of
+  `${CLAUDE_PLUGIN_ROOT}/skills/create-project/SKILL.md`. The reply names
+  each ticket that can start now and each blocker that no longer holds.
 - Reply with the goal, what shipped, the evidence per stage, and anything a
   person still owes.
 

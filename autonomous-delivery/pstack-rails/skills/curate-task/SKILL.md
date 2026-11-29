@@ -32,7 +32,8 @@ $ARGUMENTS: a ticket key.
 
 ## 1. Load the ticket
 
-Read it with the adapter: description, status, author, comments, links. Stop,
+Read it with the adapter: description, status, author, comments, links, and
+each ticket that blocks it. Stop,
 with one sentence to the user, when it's `done`, `cancelled` or
 `in-progress` (it's being built; curation would move the ground under the
 builder). A `ready` ticket is a re-curation: say so and go on.
@@ -52,6 +53,12 @@ Then check the commitment as a builder would need it:
 - **Gaps and contradictions**: a goal with no criterion that proves it, two
   criteria that can't both hold, an obvious case nobody mentioned (an empty
   list, a failed payment, a second click).
+- **Blockers**: for each ticket that blocks this one, name the artifact this
+  ticket cannot start without. A blocker with no artifact, or whose artifact
+  already landed, no longer holds. Curation removes no blocker itself: the
+  finding goes to the author as "<KEY> no longer needs to wait for <other
+  KEY>. Remove that wait? (proposed: yes)". Re-test once more after step 3,
+  when the design may have changed what the ticket needs.
 
 For each finding, draft the clearer version **in the author's language and
 vocabulary**, with no technical terms. These are proposals for the author;
@@ -81,7 +88,8 @@ and stop before implementation.
 - Return: the technical brief and numbered functional requirements; codebase
   facts (paths with lines), reuse, access patterns, decisions with the
   alternatives rejected and why, do-not-touch paths, gates; for more than
-  one PR, the slices in merge order with what each delivers; and every
+  one PR, the slices with what each delivers and what each waits for from
+  another slice (nothing, when it can be built on its own); and every
   question only the author can answer, in plain language.
 
 <the commitment as sorted in step 2>
@@ -103,14 +111,24 @@ not shapes, verified facts; the tracker's history keeps the old text):
   meaning. Proposals from step 2 aren't applied.
 - **Functional requirements, Tech decisions**: pstack's design. Name the repos
   covered in Context.
-- **Slicing**, when there's more than one PR: one line per slice, in merge
-  order. Create a sub-task for each with the adapter, carrying its slice of
-  the design and the criteria it proves, linked to this ticket.
+- **Slicing**, when this ticket's own work is more than one PR: one line per
+  slice, with what it waits for ("waits for <KEY>: <artifact>" or "can start
+  now"). Create a sub-task for each with the adapter, carrying its slice of
+  the design and the criteria it proves, linked to this ticket, and link a
+  slice that waits on another as blocked by it.
+- **More than that** (three or more slices that need goals and acceptance
+  criteria of their own, or slices that meet at a seam with no owner): don't
+  slice. Hand the breakdown to
+  `${CLAUDE_PLUGIN_ROOT}/skills/create-project/SKILL.md` with pstack's
+  design as the brief, and say so.
+- **Blocked by**, in Context, when blockers remain: one line per blocker,
+  "<KEY>: <artifact>".
 
 ## 5. Ask the author, in plain language
 
 When step 2 or 3 left anything for the author (a proposed criterion, a gap,
-a contradiction, a product choice pstack couldn't settle), post **one**
+a contradiction, a blocker that no longer holds, a product choice pstack
+couldn't settle), post **one**
 comment on the ticket, mentioning the author:
 
 - Two or three sentences on what will be built, in their words.

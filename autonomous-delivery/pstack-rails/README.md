@@ -16,7 +16,10 @@ playbook and skills. pstack rails adds what a workspace needs around it:
 - **Tickets before pstack.** `/pstack-rails:create-task` files a ticket with
   seven fixed sections (problem, context, goals, non-goals, acceptance
   criteria, functional requirements, tech decisions) in Linear, Jira or
-  GitHub Issues. "implement <KEY>" (`pstack-rails:implement-task`) reads it,
+  GitHub Issues. `/pstack-rails:create-project` plans work of three or more
+  tickets as a graph cut for parallel work, draws the system and the waves
+  on a Claude Whiteboard linked from the project, and files each ticket the
+  same way. "implement <KEY>" (`pstack-rails:implement-task`) reads it,
   moves it to in progress, hands it to `/pstack:poteto-mode`, and links the
   PRs. No curation step: pstack does its own planning. **Optional:** a repo no
   one team owns (a shared platform repo where any team adds its piece) sets
@@ -98,6 +101,7 @@ To remove it, or to switch delivery systems: `/pstack-rails:teardown`, then
 | --- | --- |
 | `orders.md` | What session start injects in a set-up workspace |
 | `hooks/` | Session start; the `Agent` and `Workflow` guards, with `workflow_scan.py`, which reads `agent()` calls without running the script; and the workspace guards (`no-*.py`) |
+| `skills/create-project` | Plan three or more tickets as a graph cut for parallel work, and file each through `create-task` |
 | `skills/create-task`, `skills/curate-task`, `skills/implement-task`, `skills/plan-verification`, `skills/ship-task` | File a ticket; take it to ready with pstack designing the how; pick it up and hand it to pstack; pick the verification methods the change needs; land, deploy and QA it on each stage |
 | `trackers/` | One adapter per tracker: Linear, Jira, GitHub Issues |
 | `skills/setup`, `skills/teardown` | The contract's two skills |
@@ -105,6 +109,8 @@ To remove it, or to switch delivery systems: `/pstack-rails:teardown`, then
 | `ported.json` | The source, pinned commit and file hashes of every ported skill |
 | `scripts/sync` | Puts each submodule folder on its configured branch at origin's latest commit; `--branch <repo>` prints that branch |
 | `scripts/test_sync.py` | Drives `scripts/sync` against throwaway repos |
+| `scripts/graph` | Reads a ticket plan as JSON; prints its waves, depth, width and critical path, and flags a plan that is a chain |
+| `scripts/test_graph.py` | Drives `scripts/graph`: one case per flag and error, and properties on generated graphs |
 | `scripts/port-cursor-plugin.py` | Copies the ported skills and checks them |
 | `templates/config.md` | What `setup` fills in |
 
@@ -134,6 +140,7 @@ bump `version` in `.claude-plugin/plugin.json`, and open a PR.
 python3 hooks/test_hooks.py
 python3 hooks/test_guards.py
 python3 scripts/test_sync.py
+python3 scripts/test_graph.py
 python3 scripts/port-cursor-plugin.py --check
 ```
 

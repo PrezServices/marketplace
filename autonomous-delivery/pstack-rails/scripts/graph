@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Usage: graph < plan.json
+Reads a ticket graph as JSON and prints it as waves of tickets that can run in parallel:
+
+  {"tickets": [{"key": "A", "kind": "scaffold", "blockedBy": []},
+               {"key": "B", "kind": "feature", "blockedBy": [{"key": "A", "artifact": "deploy path"}]}]}
+
+`kind` is one of KINDS. `title` is ignored. A missing `blockedBy` is empty. A ticket's wave is 1 with no
+blockers, else one more than its latest blocker's. The critical path lists blockers first, like a cycle does.
+Exit: 0 no flags; 1 one or more flags (each in FLAGS below); 2 the plan cannot be drawn, with nothing on
+stdout and one problem per line on stderr.
+"""
+import json
+import re
+import sys
+from collections import Counter, deque, namedtuple
+
+KINDS = {"setup", "scaffold", "contracts", "core", "spike", "feature", "integration", "docs"}
+SHAPE_FLAG_MIN_TICKETS = 4
+FAN_OUT_KINDS = {"feature", "integration"}
+FAN_OUT_LIMIT = 3
+
+# edges: (blocker, blocked) -> whether every entry for that pair names an artifact.
+# wave: key -> wave number. blockers and blocks: key -> sorted keys, one list per direction of the edges.
+Plan = namedtuple("Plan", "kinds edges wave blockers blocks depth width")
+
+
+def natural(key):
+    parts = re.split(r"(\d+)", key)
+    return [int(part) if index % 2 else part for index, part in enumerate(parts)], key
+
+
+def by_key(keys):
+    return sorted(keys, key=natural)
+
+
+def read_rows(raw):
+    """(key, kind, [(blocker key, artifact)]) per ticket, or None when the input is not a plan."""
+    try:
+        data = json.loads(raw)
+    except (ValueError, RecursionError):
+        return None
+    tickets = data.get("tickets") if isinstance(data, dict) else None
+    if not isinstance(tickets, list):
+        return None
+    rows = []
+    for ticket in tickets:
+        if not isinstance(ticket, dict) or not isinstance(ticket.get("key"), str):
+            return None
+        entries = ticket.get("blockedBy", [])
+        if not isinstance(entries, list) or not all(
+                isinstance(entry, dict) and isinstance(entry.get("key"), str) for entry in entries):
+            return None
+        rows.append((ticket["key"], ticket.get("kind"), [(entry["key"], entry.get("artifact")) for entry in entries]))
+    return rows
+
+
+def problems(rows):
+    keys = Counter(key for key, _, _ in rows)
+    found = [f"duplicate key: {key}" for key, _, _ in rows if keys[key] > 1]
+    found += [f"unknown kind: {kind if isinstance(kind, str) else json.dumps(kind)}"
+              for _, kind, _ in rows if not (isinstance(kind, str) and kind in KINDS)]
+    found += [f"unknown key: {blocker}" for _, _, entries in rows for blocker, _ in entries if blocker not in keys]
+    return list(dict.fromkeys(found))
+
+
+def build(rows):
+    kinds = {key: kind for key, kind, _ in rows}
+    edges = {}
+    for key, _, entries in rows:
+        for blocker, artifact in entries:
+            named = isinstance(artifact, str) and artifact.strip() != ""
+            edges[blocker, key] = edges.get((blocker, key), True) and named
+    return kinds, edges
+
+
+def waves(blockers):
+    """key -> wave, or None when the blockers form a cycle."""
+    wave, pending, level = {}, set(blockers), 1
+    while pending:
+        ready = {key for key in pending if all(blocker in wave for blocker in blockers[key])}
+        if not ready:
+            return None
+        wave.update(dict.fromkeys(ready, level))
+        pending -= ready
+        level += 1
+    return wave
+
+
+def cycle_through(start, blocks):
+    parent = {start: None}
+    queue = deque([start])
+    while queue:
+        ticket = queue.popleft()
+        for blocked in blocks[ticket]:
+            if blocked == start:
+                path = []
+                while ticket is not None:
+                    path.append(ticket)
+                    ticket = parent[ticket]
+                return [*reversed(path), start]
+            if blocked not in parent:
+                parent[blocked] = ticket
+                queue.append(blocked)
+    return None
+
+
+def find_cycle(blocks):
+    return next(filter(None, (cycle_through(start, blocks) for start in by_key(blocks))))
+
+
+def critical_path(plan):
+    reach = {}
+    for key in sorted(plan.wave, key=plan.wave.get, reverse=True):
+        reach[key] = 1 + max((reach[blocked] for blocked in plan.blocks[key]), default=0)
+    path = [by_key(key for key in reach if reach[key] == plan.depth)[0]]
+    while reach[path[-1]] > 1:
+        path.append(by_key(blocked for blocked in plan.blocks[path[-1]] if reach[blocked] == reach[path[-1]] - 1)[0])
+    return path
+
+
+def chain(plan):
+    n = len(plan.kinds)
+    return [f"chain: depth {plan.depth} of {n} tickets"] if n >= SHAPE_FLAG_MIN_TICKETS and 2 * plan.depth > n else []
+
+
+def narrow(plan):
+    return ["narrow: width 1"] if len(plan.kinds) >= SHAPE_FLAG_MIN_TICKETS and plan.width == 1 else []
+
+
+def fan_out(plan):
+    return [f"fan-out: {key} blocks {len(plan.blocks[key])} tickets" for key in by_key(plan.kinds)
+            if plan.kinds[key] in FAN_OUT_KINDS and len(plan.blocks[key]) > FAN_OUT_LIMIT]
+
+
+def docs_blocks(plan):
+    return [f"docs blocks: {key} blocks {blocked}" for key in by_key(plan.kinds)
+            if plan.kinds[key] == "docs" for blocked in plan.blocks[key]]
+
+
+def no_artifact(plan):
+    unnamed = [(blocked, blocker) for (blocker, blocked), named in plan.edges.items() if not named]
+    return [f"no artifact: {blocked} waits on {blocker}"
+            for blocked, blocker in sorted(unnamed, key=lambda pair: (natural(pair[0]), natural(pair[1])))]
+
+
+def late_setup(plan):
+    return [f"late setup: {key} in wave {plan.wave[key]}" for key in by_key(plan.kinds)
+            if plan.kinds[key] == "setup" and any(plan.kinds[blocker] != "setup" for blocker in plan.blockers[key])]
+
+
+FLAGS = [chain, narrow, fan_out, docs_blocks, no_artifact, late_setup]
+
+
+def report(plan, flags):
+    def label(key):
+        return key if plan.kinds[key] == "feature" else f"{key} [{plan.kinds[key]}]"
+
+    lines = [f"Wave {level}: " + ", ".join(label(key) for key in by_key(k for k in plan.wave if plan.wave[k] == level))
+             for level in range(1, plan.depth + 1)]
+    lines.append(f"tickets: {len(plan.kinds)}   depth: {plan.depth}   width: {plan.width}")
+    lines.append("critical path: " + (" > ".join(critical_path(plan)) if plan.kinds else "none"))
+    lines += ["flags:", *(f"  {flag}" for flag in flags)] if flags else ["flags: none"]
+    return lines
+
+
+def run(raw):
+    """(exit code, stdout lines, stderr lines)"""
+    rows = read_rows(raw)
+    found = ["invalid JSON"] if rows is None else problems(rows)
+    if found:
+        return 2, [], found
+    kinds, edges = build(rows)
+    blockers = {key: by_key(blocker for blocker, blocked in edges if blocked == key) for key in kinds}
+    blocks = {key: by_key(blocked for blocker, blocked in edges if blocker == key) for key in kinds}
+    wave = waves(blockers)
+    if wave is None:
+        return 2, [], ["cycle: " + " > ".join(find_cycle(blocks))]
+    depth = max(wave.values(), default=0)
+    width = max(Counter(wave.values()).values(), default=0)
+    plan = Plan(kinds, edges, wave, blockers, blocks, depth, width)
+    flags = [line for flag in FLAGS for line in flag(plan)]
+    return (1 if flags else 0), report(plan, flags), []
+
+
+def main():
+    code, out, err = run(sys.stdin.buffer.read())
+    for lines, stream in ((out, sys.stdout), (err, sys.stderr)):
+        if lines:
+            print("\n".join(lines), file=stream)
+    return code
+
+
+sys.exit(main())
