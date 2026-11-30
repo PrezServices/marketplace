@@ -32,14 +32,31 @@ goes through it.
 ## Input
 
 $ARGUMENTS: a brief, a roadmap or whiteboard link, or the key of a container
-to re-plan. With the key of a container that is already planned, start at
+to re-plan. A brief may be the one `vet-project` writes (it opens with
+"# Brief:"). With the key of a container that is already planned, start at
 step 11.
 
 ## 1. Say what the project is
 
-Read the repos the work covers on current `main` (`git -C <repo> pull`
-first). Write the problem and the outcome in three to five sentences. This
-opens the project description.
+Write the problem and the outcome in three to five sentences, after reading
+the repos the work covers on current `main` (`git -C <repo> pull` first).
+This opens the project description. With no brief, the question below comes
+before the reading.
+
+**With a `vet-project` brief**, take the problem and the outcome from its
+Problem and Narrowest wedge, keep its Premises and Kill line for step 10,
+and ask none of what it already answers.
+
+**With no such brief**, ask once, as the whole of your first reply, and wait
+for the answer before reading or planning anything: "Before I plan this:
+what is the evidence that it is worth building now, and what result would
+make you stop? I can run `/pstack-rails:vet-project` first if you want to
+test that." Then go on, whatever the answer says: no answer is too thin to
+plan from. An answer with content goes into the opening sentences. When the
+person asks for the check, follow
+`${CLAUDE_PLUGIN_ROOT}/skills/vet-project/SKILL.md` and come back with its
+brief. Never start that skill unasked, and do not ask this question on a
+re-plan.
 
 ## 2. List the seams
 
@@ -234,6 +251,14 @@ in the container, put the plan in it, and say so.
 
 Plan on a whiteboard: <whiteboard link>
 
+## Premises
+
+1. <statement>
+
+## Kill line
+
+By <YYYY-MM-DD>, if <test> is not true, stop or change direction.
+
 ## Waves
 
 <output of scripts/graph, with tracker keys>
@@ -248,6 +273,9 @@ Plan on a whiteboard: <whiteboard link>
 <each setup ticket, decision and QA batch>
 ```
 
+**Premises** and **Kill line** are copied from the `vet-project` brief. A
+project planned without one has neither section.
+
 Run `scripts/graph` once more with the tracker keys and paste that output.
 A wave list typed by hand is wrong by the second edit. Share the whiteboard
 with whoever can open the project, or say that the user must.
@@ -258,6 +286,13 @@ Three skills run this step, so nobody has to remember it: `ship-task` when a
 ticket of the project reaches `done`, `create-task` when a ticket is filed
 into it, and this skill when asked to re-plan. `curate-task` re-tests the
 blockers of the one ticket it curates.
+
+**Before anything else**, when the project description has a **Kill line**
+or **Premises**: if today is after the kill date, or what landed contradicts
+a premise, stop and ask the person whether to continue with a new date or a
+reworded premise, or to stop the project. Change nothing until they answer,
+and change neither section by yourself. A description with neither section
+skips this check.
 
 1. Rebuild the JSON plan from the tracker: every open ticket in the
    container, each open ticket outside it that blocks one of them, its kind,

@@ -19,7 +19,11 @@ playbook and skills. pstack rails adds what a workspace needs around it:
   GitHub Issues. `/pstack-rails:create-project` plans work of three or more
   tickets as a graph cut for parallel work, draws the system and the waves
   on a Claude Whiteboard linked from the project, and files each ticket the
-  same way. "implement <KEY>" (`pstack-rails:implement-task`) reads it,
+  same way. Before that, `/pstack-rails:vet-project`, run by a person and
+  optional, asks whether the project is worth planning and ends in go, test
+  first (one experiment ticket) or drop; a go hands `create-project` a brief
+  whose premises and kill line stay in the project description.
+  "implement <KEY>" (`pstack-rails:implement-task`) reads it,
   moves it to in progress, hands it to `/pstack:poteto-mode`, and links the
   PRs. No curation step: pstack does its own planning. **Optional:** a repo no
   one team owns (a shared platform repo where any team adds its piece) sets
@@ -101,6 +105,7 @@ To remove it, or to switch delivery systems: `/pstack-rails:teardown`, then
 | --- | --- |
 | `orders.md` | What session start injects in a set-up workspace |
 | `hooks/` | Session start; the `Agent` and `Workflow` guards, with `workflow_scan.py`, which reads `agent()` calls without running the script; and the workspace guards (`no-*.py`) |
+| `skills/vet-project` | Decide whether a project is worth planning: questions by kind of work, premises, and a verdict of go, test first or drop. Optional, run by a person |
 | `skills/create-project` | Plan three or more tickets as a graph cut for parallel work, and file each through `create-task` |
 | `skills/create-task`, `skills/curate-task`, `skills/implement-task`, `skills/plan-verification`, `skills/ship-task` | File a ticket; take it to ready with pstack designing the how; pick it up and hand it to pstack; pick the verification methods the change needs; land, deploy and QA it on each stage |
 | `trackers/` | One adapter per tracker: Linear, Jira, GitHub Issues |
