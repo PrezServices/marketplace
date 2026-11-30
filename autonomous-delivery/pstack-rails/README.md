@@ -22,7 +22,8 @@ playbook and skills. pstack rails adds what a workspace needs around it:
   same way. Before that, `/pstack-rails:vet-project`, run by a person and
   optional, asks whether the project is worth planning and ends in go, test
   first (one experiment ticket) or drop; a go hands `create-project` a brief
-  whose premises and kill line stay in the project description. "implement <KEY>" (`pstack-rails:implement-task`) reads it,
+  whose premises and kill line stay in the project description.
+  "implement <KEY>" (`pstack-rails:implement-task`) reads it,
   moves it to in progress, hands it to `/pstack:poteto-mode`, and links the
   PRs. No curation step: pstack does its own planning. **Optional:** a repo no
   one team owns (a shared platform repo where any team adds its piece) sets

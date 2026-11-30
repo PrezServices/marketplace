@@ -38,9 +38,10 @@ step 11.
 
 ## 1. Say what the project is
 
-Read the repos the work covers on current `main` (`git -C <repo> pull`
-first). Write the problem and the outcome in three to five sentences. This
-opens the project description.
+Write the problem and the outcome in three to five sentences, after reading
+the repos the work covers on current `main` (`git -C <repo> pull` first).
+This opens the project description. With no brief, the question below comes
+before the reading.
 
 **With a `vet-project` brief**, take the problem and the outcome from its
 Problem and Narrowest wedge, keep its Premises and Kill line for step 10,
@@ -286,6 +287,13 @@ ticket of the project reaches `done`, `create-task` when a ticket is filed
 into it, and this skill when asked to re-plan. `curate-task` re-tests the
 blockers of the one ticket it curates.
 
+**Before anything else**, when the project description has a **Kill line**
+or **Premises**: if today is after the kill date, or what landed contradicts
+a premise, stop and ask the person whether to continue with a new date or a
+reworded premise, or to stop the project. Change nothing until they answer,
+and change neither section by yourself. A description with neither section
+skips this check.
+
 1. Rebuild the JSON plan from the tracker: every open ticket in the
    container, each open ticket outside it that blocks one of them, its kind,
    and its blockers with the artifact from its `**Blocked by**` list. Done
@@ -298,11 +306,6 @@ blockers of the one ticket it curates.
 4. Complete each stub whose spike landed, through `create-task`.
 5. Test each remaining blocker against what landed: does the ticket still
    need that artifact? Remove one that fails, on the user's yes.
-6. When the project description has a **Kill line** or **Premises**: if
-   today is after the kill date, or what landed contradicts a premise, stop
-   and ask the person whether to continue with a new date or a reworded
-   premise, or to stop the project. Change neither section without their
-   answer. A description with neither section skips this item.
 
 Done when the open blockers in the tracker, the `**Blocked by**` list of
 each open ticket, the project description and the whiteboard say the same
