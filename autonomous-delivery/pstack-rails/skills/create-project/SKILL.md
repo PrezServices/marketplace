@@ -32,7 +32,8 @@ goes through it.
 ## Input
 
 $ARGUMENTS: a brief, a roadmap or whiteboard link, or the key of a container
-to re-plan. With the key of a container that is already planned, start at
+to re-plan. A brief may be the one `vet-project` writes (it opens with
+"# Brief:"). With the key of a container that is already planned, start at
 step 11.
 
 ## 1. Say what the project is
@@ -40,6 +41,21 @@ step 11.
 Read the repos the work covers on current `main` (`git -C <repo> pull`
 first). Write the problem and the outcome in three to five sentences. This
 opens the project description.
+
+**With a `vet-project` brief**, take the problem and the outcome from its
+Problem and Narrowest wedge, keep its Premises and Kill line for step 10,
+and ask none of what it already answers.
+
+**With no such brief**, ask once, as the whole of your first reply, and wait
+for the answer before reading or planning anything: "Before I plan this:
+what is the evidence that it is worth building now, and what result would
+make you stop? I can run `/pstack-rails:vet-project` first if you want to
+test that." Then go on, whatever the answer says: no answer is too thin to
+plan from. An answer with content goes into the opening sentences. When the
+person asks for the check, follow
+`${CLAUDE_PLUGIN_ROOT}/skills/vet-project/SKILL.md` and come back with its
+brief. Never start that skill unasked, and do not ask this question on a
+re-plan.
 
 ## 2. List the seams
 
@@ -234,6 +250,14 @@ in the container, put the plan in it, and say so.
 
 Plan on a whiteboard: <whiteboard link>
 
+## Premises
+
+1. <statement>
+
+## Kill line
+
+By <YYYY-MM-DD>, if <test> is not true, stop or change direction.
+
 ## Waves
 
 <output of scripts/graph, with tracker keys>
@@ -247,6 +271,9 @@ Plan on a whiteboard: <whiteboard link>
 
 <each setup ticket, decision and QA batch>
 ```
+
+**Premises** and **Kill line** are copied from the `vet-project` brief. A
+project planned without one has neither section.
 
 Run `scripts/graph` once more with the tracker keys and paste that output.
 A wave list typed by hand is wrong by the second edit. Share the whiteboard
@@ -271,6 +298,11 @@ blockers of the one ticket it curates.
 4. Complete each stub whose spike landed, through `create-task`.
 5. Test each remaining blocker against what landed: does the ticket still
    need that artifact? Remove one that fails, on the user's yes.
+6. When the project description has a **Kill line** or **Premises**: if
+   today is after the kill date, or what landed contradicts a premise, stop
+   and ask the person whether to continue with a new date or a reworded
+   premise, or to stop the project. Change neither section without their
+   answer. A description with neither section skips this item.
 
 Done when the open blockers in the tracker, the `**Blocked by**` list of
 each open ticket, the project description and the whiteboard say the same
