@@ -1,0 +1,9 @@
+{
+  "name": "fit-check",
+  "version": "0.1.0",
+  "description": "Prez Fit Check: a free, read-only conversation of about 10 minutes that finds where delivery stalls between a proposal and its approval, names the bottleneck (Adopción, Confianza or Velocidad), and writes a one-page result and a Diagnóstico prep sheet on your machine. Nothing is sent. Run /fit-check.",
+  "author": {
+    "name": "PrezServices"
+  },
+  "license": "UNLICENSED"
+}

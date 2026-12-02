@@ -10,8 +10,8 @@ claude plugin install <plugin>@prezservices --scope project
 
 Use `--scope project` inside the repo a plugin is for, so the choice is
 committed to that repo's `.claude/settings.json` for everyone. Each teammate
-still runs the `install` line once. The repo is private: installs use your
-own git credentials (`gh auth login` is enough).
+still runs the `install` line once. The repo is public: you need no
+credentials to add it or to install from it.
 
 ## Catalog
 
@@ -21,6 +21,7 @@ own git credentials (`gh auth login` is enough).
 | [`pstack-rails`](autonomous-delivery/pstack-rails/) | autonomous-delivery | Runs a workspace on pstack, with its entry point and agent guards |
 | `pstack` | autonomous-delivery | A pointer to Cursor's pstack (`cursor/plugins`, `harness/pstack/claude-code`), so pstack-rails can install it as a dependency |
 | [`company-ops`](company-ops/company-ops/) | company-ops | Runs the company, not the code: roadmaps now, CRM and outreach next |
+| [`fit-check`](prez-services/fit-check/) | prez-services | The Prez Fit Check: a free, read-only conversation of about 10 minutes that names where delivery stalls and writes a result and a Diagnóstico prep sheet on your machine. Run `/fit-check` |
 
 The catalog is `.claude-plugin/marketplace.json`. Plugins are grouped by
 category, one folder per category.
