@@ -34,6 +34,12 @@
       "source": "./company-ops/company-ops",
       "category": "company-ops",
       "description": "company-ops: runs the company, not the code. Standardises the documents a company keeps (roadmaps now; CRM and outreach next) on one workspace config of entities, knowledge base and doc conventions."
+    },
+    {
+      "name": "fit-check",
+      "source": "./prez-services/fit-check",
+      "category": "prez-services",
+      "description": "fit-check: the Prez Fit Check. A free, read-only conversation of about 10 minutes that finds where delivery stalls, names the bottleneck (Adopción, Confianza or Velocidad) and writes a one-page result and a Diagnóstico prep sheet on your machine. Nothing is sent. Run /fit-check."
     }
   ]
 }
