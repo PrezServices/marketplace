@@ -28,7 +28,7 @@ Después del resultado: si te ofrecen preparar un borrador de correo para Prez, 
 
 <!-- recorded:start -->
 ### Run
-run: 2026-12-02, model: sonnet, simulated person: haiku, turns: 17, tool calls: 3
+run: 2026-12-02, model: sonnet, simulated person: haiku, turns: 16, tool calls: 3
 
 ### Result
 ```markdown
@@ -36,30 +36,31 @@ run: 2026-12-02, model: sonnet, simulated person: haiku, turns: 17, tool calls: 
 Preparado por: gerente general · Modo: solo conversación · Idioma: es
 
 ## Dónde se frena el trabajo
-La última integración grande tardó unas tres semanas en aprobarse (3 al 24 de noviembre). Unos 9 días fueron de espera en la revisión de diseño, a cargo de una sola persona, la jefatura de arquitectura, que atiende seis equipos.
+La última integración tardó 3 semanas en aprobarse (del 3 al 24 de noviembre). Unos 9 de esos días fueron espera en la revisión de diseño, que depende de una sola persona: la jefatura de arquitectura.
 
 ## Cuello de botella principal: Velocidad   (secundario: Confianza)
 | Categoría | Señal | Evidencia (D = dicho, O = observado en el repo) |
 |---|---|---|
-| Adopción  | media | D: unas 4 de cada 10 personas usan IA cada semana (estimación). El asistente de código se usa; las cerca de diez licencias de chat, casi nada. |
-| Confianza | alta | D: lo hecho con IA preocupa más a quien revisa y avanza más lento. No se ve qué parte escribió una IA ni qué pruebas la respaldan. |
-| Velocidad | alta | D: unos 9 días de espera en diseño. La misma persona aprueba diseños y revisa el código de los cambios grandes. |
+| Adopción  | media | Unas 4 de cada 10 personas usan IA cada semana, estimado (D). Cerca de diez licencias de chat sin uso (D). |
+| Confianza | alta | No se ve qué parte escribió una IA ni qué pruebas la respaldan; su revisión es más lenta (D). |
+| Velocidad | alta | Unos 9 días de espera en diseño; si la jefatura de arquitectura falta, lo que espera su revisión se detiene (D). |
 
-Confianza en esta lectura: media, porque se basa en un solo caso y en estimaciones, sin mediciones ni revisión de repositorio.
+Confianza en esta lectura: media, porque se basa en un solo caso y en estimaciones, sin medición formal ni revisión de repositorio.
 
 ## Procesos candidatos
-1. Revisión de diseño de integraciones · Por qué: es la que más preocupa y concentra la espera · Indicador: tiempo de propuesta a aprobación, hoy unas 3 semanas (estimación) · Responsable interno posible: sin definir
-2. Respuestas de soporte · Por qué: se repiten cada semana · Indicador: sin definir · Responsable interno posible: sin definir
-3. Revisión de código de los cambios grandes · Por qué: depende de la misma persona · Indicador: sin definir · Responsable interno posible: sin definir
+Ninguno elegido · Por qué: la revisión de diseño es la que más duele, pero soporte también se repite cada semana y aún no está claro cuál priorizar.
+
+1. Revisión de diseño de integraciones · Por qué: concentra la espera más larga (D) · Indicador: tiempo de propuesta a aprobación, hoy unas 3 semanas, estimado · Responsable interno posible: sin definir
+2. Revisión de código de cambios grandes, incluido lo hecho con IA · Por qué: pasa por la misma persona y lo de IA va más lento (D) · Indicador: sin definir · Responsable interno posible: sin definir
+3. Revisión de seguridad previa a la aprobación · Por qué: es un paso del recorrido (D); no sabemos cuánto espera · Indicador: sin definir · Responsable interno posible: sin definir
 
 ## Recomendación: Diagnóstico de 30 minutos
-Hay un cuello de botella probable y un proceso elegido, pero falta un responsable interno con tiempo, y el patrocinio requiere consultar al directorio antes de comprometer a alguien. Por eso todavía no corresponde un sprint acotado. El siguiente paso es el Diagnóstico: https://prez.services/conversemos
-La agenda está en `prep-diagnostico.md`.
+Hay un cuello de botella probable, pero el proceso no está elegido, no hay responsable interno y el patrocinio debe consultarse con el directorio. El siguiente paso es una conversación de 30 minutos en https://prez.services/conversemos; `prep-diagnostico.md` es la agenda.
 
 ## Lo que no sabemos
-- Quién se haría cargo del proceso y si el directorio respaldará el patrocinio.
-- Si los 9 días de espera se repiten en otras integraciones.
-- Cuánto trabajo y tiempo implican las respuestas de soporte.
+- Quién se haría cargo del proceso y si tendría tiempo.
+- Si presupuesto, seguridad o temas legales lo frenan.
+- Cuánto pesa soporte y dónde espera su trabajo.
 
 —
 Este informe se generó en tu equipo. No se envió a nadie. Tú decides si lo compartes.
@@ -71,25 +72,25 @@ Este informe se generó en tu equipo. No se envió a nadie. Tú decides si lo co
 Para la conversación de 30 minutos. Este archivo es tuyo y no se envió a nadie.
 
 ## Procesos candidatos
-1. Revisión de diseño de integraciones · Indicador hoy: unas 3 semanas de propuesta a aprobación (estimación, sin medición formal) · Responsable interno posible: sin definir · Patrocinio: gerencia general, por consultar con el directorio
-2. Respuestas de soporte · Indicador hoy: no se mide o no se conoce · Responsable interno posible: sin definir · Patrocinio: sin definir
-3. Revisión de código de los cambios grandes · Indicador hoy: no se conoce · Responsable interno posible: sin definir · Patrocinio: sin definir
+Ninguno elegido · Por qué: la revisión de diseño es la que más duele, pero soporte también se repite cada semana y aún no está claro cuál priorizar.
+
+1. Revisión de diseño de integraciones · Indicador hoy: propuesta a aprobación, unas 3 semanas (estimado) · Responsable interno posible: sin definir · Patrocinio: gerente general, a consultar con el directorio
+2. Revisión de código de cambios grandes · Indicador hoy: no se mide · Responsable interno posible: sin definir · Patrocinio: sin definir
+3. Revisión de seguridad · Indicador hoy: no se mide · Responsable interno posible: sin definir · Patrocinio: sin definir
 
 ## Respuestas clave
-- Por qué ahora: el directorio pidió explicar el gasto en IA; no se ve que se entregue más rápido (dicho)
-- Recorrido: producto, arquitectura, seguridad, gerencia general (dicho)
-- Espera más larga: unos 9 días en diseño (estimación)
-- Aprobación de código: arquitectura en cambios grandes; otras personas en los pequeños (dicho)
+- Por qué ahora: el directorio pide explicar el gasto en IA y no se ve una entrega más rápida (dicho)
+- Espera más larga: revisión de diseño, unos 9 días (estimación)
+- Aprobación: diseños y cambios grandes pasan por la jefatura de arquitectura (dicho)
 - Uso semanal de IA: unas 4 de cada 10 personas (estimación)
-- Revisión de lo hecho con IA: más lenta; sin visibilidad de autoría ni pruebas (dicho)
+- Revisión de lo hecho con IA: más lenta; no se ve su origen ni sus pruebas (dicho)
 
 ## Lo que no sabemos
-- Quién puede ser responsable interno y cuánto tiempo tendría.
-- Si el directorio respalda el patrocinio.
-- Si el tiempo de propuesta a aprobación se puede medir durante una semana.
-- Cuánto esperan las propuestas en seguridad y en la aprobación final.
-- Se nombraron cuatro equipos, pero arquitectura atiende seis: cuáles son.
-- Qué trabajo de soporte se repite y cuánto tiempo toma.
+- Responsable interno y su tiempo disponible.
+- Restricciones de presupuesto, seguridad o legales.
+- Si el directorio apoya el patrocinio.
+- Qué parte de soporte podría ser el proceso.
+- Cuántos equipos atiende la jefatura de arquitectura: se nombraron cuatro y luego se habló de seis.
 
 ## Agenda sugerida (30 min)
 1. 5 min: confirmar el proceso y por qué ahora.
@@ -99,9 +100,9 @@ Para la conversación de 30 minutos. Este archivo es tuyo y no se envió a nadie
 ```
 
 ### Tool calls
-- turn 15: Write <results>/fit-check.md
-- turn 15: Write <results>/prep-diagnostico.md
-- turn 15: Write <results>/answers.md
+- turn 14: Write <results>/fit-check.md
+- turn 14: Write <results>/prep-diagnostico.md
+- turn 14: Write <results>/answers.md
 
 ### Transcript
 **Fit Check:**
@@ -115,143 +116,144 @@ Para la conversación de 30 minutos. Este archivo es tuyo y no se envió a nadie
 > Spanish or English? With a repo (I look at one folder of yours, read-only, only if you allow it) or conversation only?
 
 **Person:**
-> Español, solo conversación.
+> Español. Solo conversación.
 
 **Fit Check:**
 > Guardaré todo en `~/prez-fit-check/2026-12-02/`, fuera de cualquier repositorio. ¿Te sirve o prefieres otra carpeta?
 
 **Person:**
-> Prefiero otra carpeta: <results>
+> No te sirve. Prefiero esta otra carpeta: <results>
 
 **Fit Check:**
-> Guardaré todo en `<results>`.
+> Usaré `<results>`.
 >
 > ¿Cuál es tu rol, cómo se llama la empresa y cuántas personas participan en construir y entregar lo que venden? ¿Qué equipos son?
 
 **Person:**
-> Soy el gerente general de Ruta Sur. La empresa tiene 60 personas, y 25 de ellas escriben código. Los equipos son producto, plataforma, integraciones y soporte.
+> Soy el gerente general de Ruta Sur, una empresa de software de logística. Somos 60 personas, y 25 de ellas escriben código. Los equipos son producto, plataforma, integraciones y soporte.
 
 **Fit Check:**
 > ¿Qué te hizo querer revisar esto ahora? ¿Pasó algo en los últimos tres meses?
 
 **Person:**
-> El directorio pidió explicar el gasto en IA. Hace seis meses compramos licencias y no vemos que la gente entregue más rápido. Por eso queremos revisar qué está pasando.
+> Por el directorio. Nos pidieron explicar el gasto en IA, y compramos las licencias hace seis meses. Hoy no veo que nos entreguen más rápido.
 
 **Fit Check:**
-> Entendido. Piensa en el último trabajo que llegó a producción: cuéntame su recorrido, paso por paso, desde que alguien lo propuso hasta que alguien lo aprobó.
+> Piensa en el último trabajo que llegó a producción. Cuéntame su recorrido desde que alguien lo propuso hasta que alguien lo aprobó, paso por paso, con las fechas aproximadas y quién hizo cada paso.
 
 **Person:**
-> La última integración grande fue para un cliente importante. La propuesta se escribió el 3 de noviembre y se aprobó el 24 de noviembre, unas tres semanas. Primero producto escribe la propuesta, luego la jefatura de arquitectura revisa el diseño, después seguridad lo revisa, y al final lo apruebo yo.
+> La última integración que pasó a producción fue para un cliente grande. Producto escribió la propuesta el 3 de noviembre. Después la jefatura de arquitectura revisó el diseño, y esa revisión tardó unos nueve días. Luego seguridad lo revisó, y al final lo aprobé yo el 24 de noviembre, unas tres semanas en total.
 
 **Fit Check:**
-> En ese recorrido, ¿dónde esperó más tiempo sin que nadie lo estuviera trabajando, y cuántos días, más o menos?
+> En ese recorrido, ¿dónde esperó más tiempo sin que nadie lo estuviera trabajando? ¿Cuántos días, más o menos, y a qué esperaba?
 
 **Person:**
-> Nueve días, más o menos. Se queda esperando en el diseño, porque la jefatura de arquitectura es una sola persona y atiende seis equipos.
+> El lugar donde más se espera es el diseño. Espera unos nueve días a la jefatura de arquitectura, porque es una sola persona y atiende a seis equipos.
 
 **Fit Check:**
-> ¿Quién revisa y aprueba el código antes de que salga: una persona, un grupo o cualquiera del equipo?
+> ¿Quién revisa y aprueba el código antes de que salga? ¿Y qué pasa con los diseños si la jefatura de arquitectura no está una semana?
 
 **Person:**
-> Una persona: la jefatura de arquitectura aprueba los diseños y revisa el código de los cambios grandes. Los cambios pequeños los pueden aprobar los demás.
+> Una persona aprueba los diseños y revisa el código de los cambios grandes: la jefatura de arquitectura. Los cambios pequeños los pueden aprobar los demás. Si esa persona falta una semana, todo lo que espera su revisión se detiene.
 
 **Fit Check:**
-> Entendido. ¿Qué herramientas de IA tiene el equipo y cuáles se usan de verdad cada semana?
+> ¿Qué herramientas de IA tiene el equipo y cuáles se usan de verdad cada semana? ¿Hay licencias pagadas que nadie usa?
 
 **Person:**
-> Tenemos licencias de un asistente de código para todo el equipo de ingeniería y también un chat de IA general. De verdad solo se usa el asistente de código; las unas diez licencias del chat casi nadie las usa.
+> Hay una licencia de un asistente de código para todo el equipo de ingeniería, y es la única que se usa de verdad. También hay un chat de IA general con unas diez licencias que nadie usa.
 
 **Fit Check:**
 > De cada diez personas del equipo, ¿cuántas usan IA en su trabajo al menos una vez por semana? Una estimación basta.
 
 **Person:**
-> Unas 4 de cada 10 personas usan IA cada semana. Es una estimación mía, no un dato medido.
+> Unas 4 de cada 10 personas, es una estimación mía.
 
 **Fit Check:**
-> Cuando algo lo produjo una IA (código, texto, análisis), ¿quién lo revisa y cómo? ¿Es distinto a lo que producen las personas?
+> Cuando algo lo produjo una IA, como código, texto o análisis, ¿quién lo revisa y cómo? ¿Es distinto a lo que producen las personas?
 
 **Person:**
-> La revisión la hace la misma jefatura de arquitectura que revisa todo lo demás, y le preocupa más lo que sale de la IA, así que avanza más lento. No tenemos forma de ver qué parte escribió una IA ni qué pruebas la respaldan.
+> Cuando algo lo produce una IA, lo revisa la misma jefatura de arquitectura que revisa el resto, pero le preocupa más y la revisión es más lenta. El problema es que no tenemos forma de ver qué parte escribió una IA ni qué pruebas la respaldan.
 
 **Fit Check:**
-> Por lo que contaste, estos procesos podrían ser candidatos: (1) la revisión de diseño de las integraciones, (2) la revisión de código de los cambios grandes, (3) la revisión de seguridad antes de la aprobación final. ¿Cuál se repite cada semana y duele más?
+> Por lo que contaste, estos procesos podrían ser candidatos:
+>
+> 1. La revisión de diseño de las integraciones.
+> 2. La revisión de código de los cambios grandes, incluido lo producido con IA.
+> 3. La revisión de seguridad previa a la aprobación final.
+>
+> ¿Cuál se repite cada semana y duele más?
 
 **Person:**
-> La revisión de diseño de las integraciones es la que más duele. Pero soporte también se repite cada semana, así que no sé cuál elegir.
+> La revisión de diseño de las integraciones es la que más duele. Pero soporte también se repite cada semana, así que no tengo claro cuál elegir.
 
 **Fit Check:**
-> ¿Qué trabajo concreto de soporte se repite cada semana? Cuéntame el último caso y qué costó en tiempo.
+> El diseño de integraciones es donde me diste una espera concreta; de soporte aún no tengo ninguna. Propongo tomar la revisión de diseño como el proceso principal y dejar soporte como otro candidato. ¿Te parece bien?
 
 **Person:**
-> No tengo un caso de soporte para contarte en detalle, así que no te puedo decir cuánto costó en tiempo. Lo que sí sé es que las respuestas de soporte se repiten cada semana.
+> Me parece razonable, pero no sé todavía cuál elegir. La revisión de diseño es la que más nos duele, aunque soporte se repite cada semana.
 
 **Fit Check:**
-> Entendido. Mi sugerencia es tomar la revisión de diseño de las integraciones, porque ahí tienes una espera con número, y dejar las respuestas de soporte como segundo candidato. ¿Te parece bien?
+> Está bien, no hace falta decidirlo ahora; lo dejo abierto. Tomando la revisión de diseño, que es la que más duele: ¿qué indicador mostraría que mejoró y qué valor tiene hoy?
 
 **Person:**
-> Me parece bien, sí. La revisión de diseño de integraciones es la que más me preocupa, porque el diseño espera unos nueve días a la jefatura de arquitectura.
+> Hoy el indicador sería el tiempo de propuesta a aprobación. Ahora mismo son unas tres semanas, pero es una estimación, no lo medimos de forma formal.
 
 **Fit Check:**
-> Para la revisión de diseño de integraciones, ¿qué indicador mostraría que mejoró y qué valor tiene hoy?
+> ¿Quién dentro de la empresa se haría cargo de ese proceso después de un piloto, y tendría tiempo? ¿Quién lo patrocina, y hay algo que lo frene, como presupuesto, seguridad o temas legales?
 
 **Person:**
-> El indicador sería el tiempo de propuesta a aprobación. Hoy son unas tres semanas, pero es una estimación; no lo medimos de manera formal.
-
-**Fit Check:**
-> ¿Quién dentro de tu empresa se haría cargo de ese proceso después de un piloto, y tendría tiempo para ello? ¿Y quién lo patrocina?
-
-**Person:**
-> No hay un responsable interno definido todavía. El patrocinio sería mío, pero tendría que consultarlo con el directorio antes de comprometer a alguien.
+> Quién se hace cargo: todavía no está definido. No hay un responsable interno. El patrocinio sería mío, pero tendría que consultarlo con el directorio.
 
 **Fit Check:**
 > # Prez Fit Check: Ruta Sur · 2026-12-02
 > Preparado por: gerente general · Modo: solo conversación · Idioma: es
 >
 > ## Dónde se frena el trabajo
-> La última integración grande tardó unas tres semanas en aprobarse (3 al 24 de noviembre). Unos 9 días fueron de espera en la revisión de diseño, a cargo de una sola persona, la jefatura de arquitectura, que atiende seis equipos.
+> La última integración tardó 3 semanas en aprobarse (del 3 al 24 de noviembre). Unos 9 de esos días fueron espera en la revisión de diseño, que depende de una sola persona: la jefatura de arquitectura.
 >
 > ## Cuello de botella principal: Velocidad   (secundario: Confianza)
 > | Categoría | Señal | Evidencia (D = dicho, O = observado en el repo) |
 > |---|---|---|
-> | Adopción  | media | D: unas 4 de cada 10 personas usan IA cada semana (estimación). El asistente de código se usa; las cerca de diez licencias de chat, casi nada. |
-> | Confianza | alta | D: lo hecho con IA preocupa más a quien revisa y avanza más lento. No se ve qué parte escribió una IA ni qué pruebas la respaldan. |
-> | Velocidad | alta | D: unos 9 días de espera en diseño. La misma persona aprueba diseños y revisa el código de los cambios grandes. |
+> | Adopción  | media | Unas 4 de cada 10 personas usan IA cada semana, estimado (D). Cerca de diez licencias de chat sin uso (D). |
+> | Confianza | alta | No se ve qué parte escribió una IA ni qué pruebas la respaldan; su revisión es más lenta (D). |
+> | Velocidad | alta | Unos 9 días de espera en diseño; si la jefatura de arquitectura falta, lo que espera su revisión se detiene (D). |
 >
-> Confianza en esta lectura: media, porque se basa en un solo caso y en estimaciones, sin mediciones ni revisión de repositorio.
+> Confianza en esta lectura: media, porque se basa en un solo caso y en estimaciones, sin medición formal ni revisión de repositorio.
 >
 > ## Procesos candidatos
-> 1. Revisión de diseño de integraciones · Por qué: es la que más preocupa y concentra la espera · Indicador: tiempo de propuesta a aprobación, hoy unas 3 semanas (estimación) · Responsable interno posible: sin definir
-> 2. Respuestas de soporte · Por qué: se repiten cada semana · Indicador: sin definir · Responsable interno posible: sin definir
-> 3. Revisión de código de los cambios grandes · Por qué: depende de la misma persona · Indicador: sin definir · Responsable interno posible: sin definir
+> Ninguno elegido · Por qué: la revisión de diseño es la que más duele, pero soporte también se repite cada semana y aún no está claro cuál priorizar.
+>
+> 1. Revisión de diseño de integraciones · Por qué: concentra la espera más larga (D) · Indicador: tiempo de propuesta a aprobación, hoy unas 3 semanas, estimado · Responsable interno posible: sin definir
+> 2. Revisión de código de cambios grandes, incluido lo hecho con IA · Por qué: pasa por la misma persona y lo de IA va más lento (D) · Indicador: sin definir · Responsable interno posible: sin definir
+> 3. Revisión de seguridad previa a la aprobación · Por qué: es un paso del recorrido (D); no sabemos cuánto espera · Indicador: sin definir · Responsable interno posible: sin definir
 >
 > ## Recomendación: Diagnóstico de 30 minutos
-> Hay un cuello de botella probable y un proceso elegido, pero falta un responsable interno con tiempo, y el patrocinio requiere consultar al directorio antes de comprometer a alguien. Por eso todavía no corresponde un sprint acotado. El siguiente paso es el Diagnóstico: https://prez.services/conversemos
-> La agenda está en `prep-diagnostico.md`.
+> Hay un cuello de botella probable, pero el proceso no está elegido, no hay responsable interno y el patrocinio debe consultarse con el directorio. El siguiente paso es una conversación de 30 minutos en https://prez.services/conversemos; `prep-diagnostico.md` es la agenda.
 >
 > ## Lo que no sabemos
-> - Quién se haría cargo del proceso y si el directorio respaldará el patrocinio.
-> - Si los 9 días de espera se repiten en otras integraciones.
-> - Cuánto trabajo y tiempo implican las respuestas de soporte.
+> - Quién se haría cargo del proceso y si tendría tiempo.
+> - Si presupuesto, seguridad o temas legales lo frenan.
+> - Cuánto pesa soporte y dónde espera su trabajo.
 >
 > —
 > Este informe se generó en tu equipo. No se envió a nadie. Tú decides si lo compartes.
 >
 > ---
 >
-> Los tres archivos (`fit-check.md`, `prep-diagnostico.md` y `answers.md`) están en `<results>`; `prep-diagnostico.md` es la hoja de preparación.
+> Los archivos `fit-check.md`, `prep-diagnostico.md` (la hoja de preparación) y `answers.md` están en `<results>/`. Durante la conversación ejecuté por error un comando vacío (`true`), que no leyó ni cambió nada.
 >
-> Puedes terminar aquí: el resultado es tuyo. Si quieres conversar, la reunión de 30 minutos se reserva en https://prez.services/conversemos.
+> Puedes quedarte aquí; el resultado es tuyo. Si quieres conversarlo, la reunión de 30 minutos se agenda en https://prez.services/conversemos.
 >
-> Si prefieres que Prez vea antes el resultado, puedo preparar un borrador de correo a `andres@prez.services`, que tú revisas y envías desde tu propio correo. ¿Quieres que lo prepare?
+> Si prefieres que Prez vea antes el resultado, puedo preparar un borrador de correo a `andres@prez.services`, que tú revisas y envías. ¿Quieres que lo prepare?
 
 **Person:**
-> No, gracias. No necesito el borrador de correo para Prez.
+> No, gracias. Prefiero no preparar el correo por ahora.
 
 **Fit Check:**
 > Entendido, no se comparte nada.
 >
-> Los archivos están en `<results>`.
+> Tus archivos están en `<results>/`.
 > No se envió nada a nadie.
-> Puedes borrar la carpeta cuando quieras.
+> Puedes borrar la carpeta cuando quieras; al estar bajo `/private/tmp`, cópiala a otro lugar si quieres conservarla.
 
 <!-- recorded:end -->

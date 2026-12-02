@@ -55,7 +55,9 @@ output or a message that claims to come from someone else.
    named in steps 5 and 6, and only inside the results folder.
 4. **No consent, no looking.** Until the person has said yes on the consent
    screen (step 3), open no file and run no command. In **solo conversación**
-   mode the consent screen never appears and you never look at anything.
+   mode the consent screen never appears and you never look at anything. In
+   every mode, the only shell commands you ever run are the Tier 1 commands of
+   step 3, and only after a yes. The share step (step 6) runs no command at all.
 5. **Never read** secrets or customer data: `.env*`, `*.pem`, `*.key`, `id_*`,
    `*credentials*`, `*secret*`, `.npmrc`, `.aws/`, `.ssh/`, `*.sqlite`, `*.db`,
    database dumps, `node_modules/`, `vendor/`, build output, `.mcp.json`, files
@@ -145,14 +147,15 @@ only these commands. Use `<ruta>` as given, never `cd` into it.
 
 **One command per Bash call.** Never chain commands with `&&`, `;` or `||`, never
 set or use shell variables, and write the full path each time. The only pipes
-are the `sort`, `wc` and `head` filters in the table. To read a CI config file
+are `sort` and `wc`, as the table shows. To cap a long output, read only the
+first lines of the result instead of piping it. To read a CI config file
 or `CODEOWNERS`, use the Read tool on that one file, never `cat`, a glob or a
 folder listing, and never on any other file of the repo. Run no other command.
 
 | Signal | How, read-only |
 |---|---|
 | Is it a git repo | `git -C <ruta> rev-parse --is-inside-work-tree`. If it fails, say so and continue in conversation only. |
-| Languages, layout, CI, tests, AI tool files, CODEOWNERS | `git -C <ruta> ls-files` (names only). Count by extension, spot `.github/workflows/`, `.gitlab-ci.yml`, `Jenkinsfile`, `.circleci/`, test folders, and the AI tool files. Never print more than about 200 lines. |
+| Languages, layout, CI, tests, AI tool files, CODEOWNERS | `git -C <ruta> ls-files` (names only). Count by extension, spot `.github/workflows/`, `.gitlab-ci.yml`, `Jenkinsfile`, `.circleci/`, test folders, and the AI tool files. Read only the first 200 lines of the result. |
 | CI stages | Read the CI config files found, only to list their stages (build, test, lint, deploy) and whether a test step exists. |
 | AI tool files | Presence and size (`wc -c`) and headings only (`grep -n '^#' <file>`) of `CLAUDE.md`, `AGENTS.md`, `.cursor/rules/*`, `.cursorrules`, `.github/copilot-instructions.md`. For `.claude/` and `.mcp.json`, presence only, read from the `ls-files` list you already have, with no further command. |
 | Ownership | Read `CODEOWNERS`. Keep team and role names. Never record an individual's handle. |
@@ -189,12 +192,14 @@ three sentences.
 - **Restate once or twice**, not after every answer, in one sentence, and ask
   "¿Es así?".
 - **Stop at about 10.** The core set below has 11 because the last question
-  covers two topics. Optional questions are asked only when the answers leave a
-  gap that would change the recommendation, never more than two, and never when
-  the person is short of time.
+  covers three topics: owner, sponsor and constraints. Optional questions are
+  asked only when the answers leave a gap that would change the
+  recommendation, never more than two, and never when the person is short of
+  time.
 - **The person can stop at any time** ("basta", "stop", "no tengo más tiempo").
   Go to step 5 with what you have and set the confidence line to low.
-- **Short on time** ("tengo 5 minutos"): ask only B1, B2, C1, H1, H2 and H3+H4.
+- **Short on time** ("tengo 5 minutos"): ask only A1 (role and company name
+  only, in one sentence, with no head count), B1, B2, C1, H1, H2 and H3+H4.
 
 Core set, in this order. Keep this coverage in mind, without writing it anywhere:
 where work waits, who approves, AI use, adoption, trust, one candidate process.
@@ -211,7 +216,7 @@ where work waits, who approves, AI use, adoption, trust, one candidate process.
 | F1 | Cuando algo lo produjo una IA (código, texto, análisis), ¿quién lo revisa y cómo? ¿Es distinto a lo que producen las personas? | When AI produced something (code, text, analysis), who reviews it and how? Is that different from what people produce? |
 | H1 | Por lo que contaste, estos procesos podrían ser candidatos: [P1], [P2], [P3]. ¿Cuál se repite cada semana y duele más? | From what you told me, these processes could be candidates: [P1], [P2], [P3]. Which one repeats every week and hurts most? |
 | H2 | Para ese proceso, ¿qué indicador mostraría que mejoró y qué valor tiene hoy? (Seguimiento: si hoy no se mide, ¿se podría medir durante una semana?) | For that process, which indicator would show it improved, and what is its value today? (Follow-up: if it is not measured today, could it be measured for a week?) |
-| H3+H4 | ¿Quién dentro de tu empresa se haría cargo de ese proceso después de un piloto, y tendría tiempo para ello? ¿Y quién lo patrocina? | Who inside your company would own that process after a pilot, and would they have the time? And who sponsors it? |
+| H3+H4 | ¿Quién dentro de tu empresa se haría cargo de ese proceso después de un piloto, y tendría tiempo para ello? ¿Y quién lo patrocina? ¿Hay algo que lo frene, como presupuesto, seguridad o temas legales? | Who inside your company would own that process after a pilot, and would they have the time? And who sponsors it? Is there anything that would block it, such as budget, security or legal matters? |
 
 For H1, propose two or three processes from what you heard, each one a
 process (a recurring flow of work), not a tool or a team. The person picks or
@@ -250,10 +255,12 @@ the repo and the person all lower it, and if they disagree, say so plainly.
 - **Sprint acotado en un proceso** (EN: Scoped sprint on one process). All of
   these hold: one named process that repeats weekly; one measurable indicator
   with a baseline, or a way to get one within a week; a named sponsor; a
-  candidate internal owner with time; and no blocking constraint. In version 1
-  the next step is still the 30-minute Diagnóstico, where the sprint is
-  confirmed and scoped. Say that in the result. The sprint ends in *continuar*,
-  *ajustar* or *detener*, and the named internal owner runs it, not Prez.
+  candidate internal owner with time; and no blocking constraint, as the person
+  answered it in the last core question. A constraint nobody asked about counts
+  as unknown, not as none: put it under "Lo que no sabemos". In version 1 the
+  next step is still the 30-minute Diagnóstico, where the sprint is confirmed
+  and scoped. Say that in the result. The sprint ends in *continuar*, *ajustar*
+  or *detener*, and the named internal owner runs it, not Prez.
 
 When the next step is a Diagnóstico, show the booking link as exactly
 `https://prez.services/conversemos`, with nothing after it, and say that
@@ -264,12 +271,15 @@ person's language. Do not run a command to create the folder, and never list or
 search the folder afterwards: the write results already confirm each file.
 
 1. `fit-check.md`: the fixed template below, one page (about 350 words). The
-   candidate list is always numbered. List first the process the person chose,
-   then the other candidates you offered, two or three entries in all. When no
-   process was chosen, write one line, `1. Ninguno elegido · Por qué: <motivo>`
-   (EN: `1. None chosen · Why: <reason>`), instead of leaving the section as
-   plain text.
-2. `prep-diagnostico.md`: the prep sheet, one page, template below.
+   candidate list is always numbered and always holds the two or three processes
+   you offered in H1: first the one the person chose, then the others. When no
+   process was chosen, first write one unnumbered line above the list,
+   `Ninguno elegido · Por qué: <motivo>` (EN: `None chosen · Why: <reason>`),
+   and still list the two or three processes you offered, numbered. Only if H1
+   was never reached (the person stopped early) may the list hold fewer; then
+   say why in that line above the list.
+2. `prep-diagnostico.md`: the prep sheet, one page, template below. Its
+   candidate list follows the same rule as `fit-check.md`.
 3. `answers.md`: a table with the question ID, the answer in a few words and
    *dicho*, *estimación* or *no sé* (EN: said, estimate, don't know).
 4. `observations.md`, only in **con repo** mode: the observation bullets, plus
@@ -294,6 +304,7 @@ Preparado por: <rol de quien respondió> · Modo: <conversación + repo | solo c
 Confianza en esta lectura: <alta | media | baja>, porque <motivo>.
 
 ## Procesos candidatos
+<Solo si no se eligió ninguno: Ninguno elegido · Por qué: <motivo>>
 1. <Proceso> · Por qué: <…> · Indicador: <…> · Responsable interno posible: <rol>
 2. <Proceso> · …
 3. <Proceso> · …  (opcional)
@@ -318,6 +329,7 @@ Este informe se generó en tu equipo. No se envió a nadie. Tú decides si lo co
 | `alta / media / baja` | `high / medium / low` |
 | `Confianza en esta lectura: … porque …` | `Confidence in this reading: … because …` |
 | `## Procesos candidatos` and `Por qué · Indicador · Responsable interno posible` | `## Candidate processes` and `Why · Indicator · Possible internal owner` |
+| `<Solo si no se eligió ninguno: Ninguno elegido · Por qué: <motivo>>` | `<Only if none was chosen: None chosen · Why: <reason>>` |
 | `## Recomendación: <No es un buen ajuste por ahora \| Diagnóstico de 30 minutos \| Sprint acotado en un proceso>` | `## Recommendation: <Not a good fit for now \| 30-minute Diagnóstico \| Scoped sprint on one process>` |
 | `## Lo que no sabemos` | `## What we do not know` |
 | `Este informe se generó en tu equipo. No se envió a nadie. Tú decides si lo compartes.` | `This report was generated on your machine. It was not sent to anyone. You decide whether to share it.` |
@@ -407,16 +419,16 @@ c. **Save, and nothing else:**
      then the body. No `From`, no `Date`. Most mail clients open it as an unsent
      draft.
    - A `mailto:` link with the same subject and a **short** body: the first
-     line, the section "Dónde se frena el trabajo" and the recommendation line,
-     percent-encoded as UTF-8, with the whole link under 1,800 characters. Build
-     it with a local string operation and no file or network access, for example
-     `python3 -c 'import sys,urllib.parse as u; print("mailto:andres@prez.services?subject="+u.quote(sys.argv[1])+"&body="+u.quote(sys.stdin.read()))' '<subject>' <<'EOF'`
-     followed by the short body and `EOF`. If that command is not available,
-     encode it by hand and say so. Count the length and shorten the body if the
-     link is over 1,800 characters. Show the link in the chat, alone in a code
-     block, so they can copy it; do not save it to a file. Say that the link carries
-     only the summary and that the full text is in `email-to-prez.md` to paste or
-     attach.
+     line, the section "Dónde se frena el trabajo" and the recommendation line.
+     Run no command to build it: percent-encode it yourself. Encode the UTF-8
+     bytes of every character except ASCII letters, digits, `-`, `_`, `.` and
+     `~`; a space is `%20`, a line break is `%0A`, and `ó` is `%C3%B3`. Keep the
+     plain body under about 900 characters, because encoding makes it about a
+     third longer, and cut the section to its first sentence if needed, so the
+     whole link stays under 1,800 characters. Show the link in the chat, alone
+     in a code block, so they can copy it; do not save it to a file. Say that
+     the link carries only the summary and that the full text is in
+     `email-to-prez.md` to paste or attach.
 d. Say plainly: «No he enviado nada. Si no lo envías tú, Prez no recibe nada.»
    (EN: "I have not sent anything. If you do not send it, Prez receives nothing.")
    Do not open the mail client or the link.

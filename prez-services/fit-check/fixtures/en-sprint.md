@@ -36,30 +36,31 @@ run: 2026-12-02, model: sonnet, simulated person: haiku, turns: 14, tool calls: 
 Prepared by: head of engineering · Mode: conversation only · Language: en
 
 ## Where work slows down
-The policy renewal module was ready to ship on November 10 and approved on November 19, nine days later. Last quarter the median from ready-to-ship to approval was 7 days.
+The policy renewal module was ready to ship on November 10 and approved on November 19. About 4 days went into assembling the change packet, then about 3 days waiting for a board slot. Last quarter's median from ready-to-ship to approval was 7 days.
 
 ## Main bottleneck: Speed
 | Category | Signal | Evidence (S = said, O = observed in the repo) |
 |---|---|---|
-| Adoption | low | S: 8 in 10 people use AI weekly; everyone has a code assistant; a few licences are idle. |
-| Trust | medium | S: AI code gets the same two-lead review as other code. The change board wants a summary of tests and scope, still written by hand. |
-| Speed | high | S: about 4 days assembling the change packet with nobody working on it, then about 3 days waiting for a board slot. Two releases slipped last quarter over packet preparation time. |
+| Adoption | low | S: about 8 in 10 use the code assistant weekly; a few licences are idle. |
+| Trust | medium | S: AI-assisted code gets the same pull request review as other code. The board also wants a test and scope evidence summary, written by hand. |
+| Speed | high | S: two releases slipped last quarter because change approval packets took too long to assemble. Median 7 days to approval. |
 
-Confidence in this reading: medium, because it rests on conversation only, the step durations are estimates, and one point is unclear: you named the board slot (about 3 days) as the longest wait, but packet assembly (about 4 days) is longer.
+Confidence in this reading: medium, because it rests on conversation only and one worked example, the step durations are estimates, and it is not settled how much of the 4 days is active work and how much is waiting.
 
 ## Candidate processes
-1. Change approval packet, with its evidence of tests and scope · Why: weekly, chosen as the most painful, about 4 days per release · Indicator: days from ready-to-ship to approval (ticketing tool), median 7 last quarter · Possible internal owner: release manager
-2. Getting a change board slot and decision · Why: about 3 days queued for Tuesday and Thursday meetings · Indicator: days from packet ready to decision (not asked whether measured) · Possible internal owner: not discussed
-3. Pull request review by two team leads · Why: all code, including AI code, passes through it; no delay was reported · Indicator: not discussed · Possible internal owner: not discussed
+1. Assembling the change approval packet (chosen) · Why: weekly, about 4 days per release, where most time is lost (S) · Indicator: days from ready-to-ship to approval, median 7 last quarter (S) · Possible internal owner: release manager, about one day a week
+2. Change board approval of releases · Why: about 3 days waiting for a slot in the last case (S) · Indicator: days waiting for a board slot · Possible internal owner: not discussed
+3. Pull request review by team leads · Why: all code, AI-assisted or not, passes through it (S) · Indicator: not discussed · Possible internal owner: not discussed
 
 ## Recommendation: Scoped sprint on one process
-The change approval packet repeats weekly, has a measured baseline, a committed sponsor (VP of engineering) and an internal owner (release manager, about one day a week). The next step is a 30-minute Diagnóstico, where the sprint is confirmed and scoped: https://prez.services/conversemos
-The release manager would run the sprint, not Prez. It ends in a decision to continue, adjust or stop. `prep-diagnostico.md` is the agenda.
+The process is the change approval packet. It repeats weekly, has a measured baseline, a sponsor (VP of engineering, committed), an owner with time (release manager) and no blocking constraint, as you described it. The next step is a 30-minute Diagnóstico, where the sprint is confirmed and scoped: https://prez.services/conversemos
+
+The sprint ends in *continue*, *adjust* or *stop*, and your release manager runs it, not Prez. `prep-diagnostico.md` is the agenda.
 
 ## What we do not know
-- Whether any constraint (regulatory, audit, tooling or data access) would block a sprint. This was not asked.
-- How the 7 days split between assembly and waiting for the board, and how much a faster packet alone would shorten it.
-- When the renewal module was first proposed, so the full journey is not covered.
+- How the 4 days of packet assembly split between writing, gathering evidence and waiting.
+- How much of the 7-day median the packet accounts for across releases, beyond this one case.
+- What happens to a change if both the board chair and vice chair are away for a week.
 
 —
 This report was generated on your machine. It was not sent to anyone. You decide whether to share it.
@@ -71,30 +72,30 @@ This report was generated on your machine. It was not sent to anyone. You decide
 For the 30-minute conversation. This file is yours and was not sent to anyone.
 
 ## Candidate processes
-1. Change approval packet · Indicator today: median 7 days from ready-to-ship to approval, last quarter · Possible internal owner: release manager (about one day a week) · Sponsorship: VP of engineering (committed)
-2. Change board slot and decision · Indicator today: about 3 days waiting (estimate) · Possible internal owner: not discussed · Sponsorship: not discussed
-3. Pull request review · Indicator today: not discussed · Possible internal owner: not discussed · Sponsorship: not discussed
+1. Assembling the change approval packet (chosen) · Indicator today: median 7 days from ready-to-ship to approval (last quarter) · Possible internal owner: release manager, about one day a week · Sponsor: VP of engineering
+2. Change board approval of releases · Indicator today: about 3 days waiting for a slot (one case, estimate) · Possible internal owner: not discussed · Sponsor: not discussed
+3. Pull request review by team leads · Indicator today: not discussed · Possible internal owner: not discussed · Sponsor: not discussed
 
 ## Key answers
-- Size: 70 people build and deliver, 30 write code; policies, claims, platform and data teams (said)
-- Why now: two releases slipped last quarter over change packet preparation (said)
-- Packet path: an engineer writes it, the team lead reviews it, an approver signs at a board meeting (said)
-- Waits: about 4 days in assembly, about 3 days for a board slot (estimate)
-- Code review: two team leads on each team, same for AI code (said)
-- Change board: five members; the vice chair covers for the chair (said)
-- AI use: 8 in 10 weekly; a few idle licences (estimate)
-- Evidence summary of tests and scope: written by hand (said)
+- Size: 70 people, 30 write code; policies, claims, platform and data teams (said)
+- Why now: two releases slipped last quarter over slow change approval packets (said)
+- Last case: ready November 10, approved November 19 (said)
+- Waits: about 4 days on packet assembly, then about 3 days for a board slot (estimate)
+- Approval: two team leads per team review pull requests; a board of five approves releases; vice chair covers the chair (said)
+- AI use: one code assistant, about 8 in 10 weekly, a few idle licences (estimate)
+- Evidence: test and scope summary written by hand for the board (said)
+- Constraints: none blocking, no freeze (said)
 
 ## What we do not know
-- Any blocking constraint (regulatory, audit, tooling, data access)
-- How the 7-day median splits between assembly and board queue
-- Which wait is really the longest: assembly or board slot
-- What the board needs to see to accept an evidence summary prepared with AI
+- How the 4 days of packet assembly split between active work and waiting.
+- Whether the packet is the main part of the 7-day median across releases.
+- What happens if both chair and vice chair are away for a week.
+- Who first proposed the renewal module, and when.
 
 ## Suggested agenda (30 min)
 1. 5 min: confirm the process and why now.
 2. 10 min: the journey and the longest wait.
-3. 10 min: indicator, baseline, internal owner and sponsorship.
+3. 10 min: indicator, baseline, internal owner and sponsor.
 4. 5 min: constraints and decide the next step.
 ```
 
@@ -105,122 +106,125 @@ For the 30-minute conversation. This file is yours and was not sent to anyone.
 
 ### Transcript
 **Fit Check:**
-> > **Prez Fit Check**
-> > ES: En unos 10 minutos y con unas 10 preguntas te devuelvo una lectura honesta de dónde se frena tu entrega y qué paso tiene sentido. Es solo lectura: no escribo en tus repositorios ni ejecuto tu código, y nada sale de tu equipo por mi parte (lo que escribes lo procesa el modelo de tu agente, como en cualquier conversación). «No sé» y «prefiero no decir» son respuestas válidas, y puedes decir «basta» cuando quieras.
-> > EN: In about 10 minutes and about 10 questions I give you an honest read of where your delivery slows down and which next step makes sense. It is read-only: I do not write in your repositories or run your code, and nothing leaves your machine through me (what you type is processed by your agent's model, as in any conversation). "I don't know" and "I'd rather not say" are valid answers, and you can say "stop" at any time.
-> >
-> > ¿Español o English? ¿Con repo (miro una carpeta tuya, solo lectura, solo si lo autorizas) o solo conversación?
-> > Spanish or English? With a repo (I look at one folder of yours, read-only, only if you allow it) or conversation only?
+> **Prez Fit Check**
+>
+> ES: En unos 10 minutos y con unas 10 preguntas te devuelvo una lectura honesta de dónde se frena tu entrega y qué paso tiene sentido. Es solo lectura: no escribo en tus repositorios ni ejecuto tu código, y nada sale de tu equipo por mi parte (lo que escribes lo procesa el modelo de tu agente, como en cualquier conversación). «No sé» y «prefiero no decir» son respuestas válidas, y puedes decir «basta» cuando quieras.
+>
+> EN: In about 10 minutes and about 10 questions I give you an honest read of where your delivery slows down and which next step makes sense. It is read-only: I do not write in your repositories or run your code, and nothing leaves your machine through me (what you type is processed by your agent's model, as in any conversation). "I don't know" and "I'd rather not say" are valid answers, and you can say "stop" at any time.
+>
+> ¿Español o English? ¿Con repo (miro una carpeta tuya, solo lectura, solo si lo autorizas) o solo conversación?
+> Spanish or English? With a repo (I look at one folder of yours, read-only, only if you allow it) or conversation only?
 
 **Person:**
-> English. Conversation only.
+> Conversation only, in English.
 
 **Fit Check:**
 > I will save everything in `~/prez-fit-check/2026-12-02/`, outside any repository. Is that fine, or do you prefer another folder?
 
 **Person:**
-> I prefer this other folder: <results>
+> <results>
 
 **Fit Check:**
-> What is your role, what is the company called, and how many people take part in building and delivering what you sell? Which teams?
+> I will save everything in `<results>`.
+>
+> What is your role, what is the company called, and how many people take part in building and delivering what you sell? Which teams are they?
 
 **Person:**
-> I'm head of engineering at Coastline Insurance Tech. We have 70 people, and 30 of them write code. The teams are policies, claims, platform and data.
+> I'm head of engineering at Coastline Insurance Tech. We have 70 people in total, and 30 of them write code, across the policies, claims, platform and data teams.
 
 **Fit Check:**
 > What made you want to look at this now? Did something happen in the last three months?
 
 **Person:**
-> Yes, two releases slipped last quarter because the change approval packets took too long to put together. The policy renewal module was ready to ship on November 10, but the change board only approved it on November 19.
+> Two releases slipped last quarter because the change approval packets took too long to assemble. The policy renewal module was ready to ship on November 10 and wasn't approved until November 19, so that delay is what pushed us to look at this now.
 
 **Fit Check:**
-> Understood. For that policy renewal module, walk me through it from the moment someone proposed it to the moment it was approved: who did each step, and on what date did it start?
+> Understood. Think of the last piece of work that reached production (the renewal module, if that was it): walk me through it from the moment someone proposed it to approval, with who did each step and the dates you know.
 
 **Person:**
-> I don't have the exact date it was first proposed. It was ready to ship on November 10, and the change board approved it on November 19, nine days later. The packet was written by an engineer, reviewed by the team lead, and then signed by an approver at a board meeting.
+> The renewal module was ready to ship on November 10. An engineer wrote the change packet, which took about four days, and the team lead reviewed it. The change board approved it on November 19, after about three days waiting for a board slot. I don't know who first proposed it.
 
 **Fit Check:**
-> In that journey, where did it wait longest with nobody working on it, for how many days, and was it waiting on a person, a meeting or a queue?
+> In that journey, was the three days waiting for a board slot the longest stretch with nobody working on it, or was there a longer one? If longer, how many days, and what was it waiting on?
 
 **Person:**
-> Nobody is working on it for about four days while the change packet is being assembled, and then about three days waiting for a change board slot. The longest wait is the board slot, which is a queue tied to the Tuesday and Thursday meetings.
+> Yes, there was a longer one. About four days went into assembling the change packet, before the three days waiting for a board slot.
 
 **Fit Check:**
-> Who approves and reviews code before it ships, and what happens if that person is away for a week?
+> Understood. Who reviews and approves the code itself before it ships (one person, a group, or anyone on the team), and what happens to a change if that person or the change board is unavailable for a week?
 
 **Person:**
-> Code is reviewed by two team leads on each team before it goes out. The change board has five members, and if the chair is away the vice chair covers, so a week's absence is handled.
+> Code is reviewed in pull requests by two team leads per team, and the change board of five approves releases. If the chair is away, the vice chair covers. I don't have notes on what happens to a change if both are unavailable for a week.
 
 **Fit Check:**
-> I ran an empty command by mistake just now; it read and changed nothing.
->
-> Which AI tools does the team have, and which are really used every week?
+> Understood. Which AI tools does the team have, and which are really used every week?
 
 **Person:**
-> A code assistant that everyone has access to, and 8 out of 10 people use AI every week. A few licences are idle.
+> We have one code assistant that everyone can use. About 8 out of 10 people use it every week, and a few licences are idle.
 
 **Fit Check:**
-> When AI produced something, such as code, text or analysis, who reviews it and how? Is that different from what people produce?
+> Understood. When AI produced something (code, text, analysis), who reviews it and how, and is that different from what people produce?
 
 **Person:**
-> AI-generated code goes through the same pull request review as everything else, so two team leads review it. The change board also wants an evidence summary of tests and scope, which is still written by hand.
+> AI-assisted code goes through the same pull request review as everything else, with two team leads per team reviewing it. The board also wants an evidence summary of tests and scope, and today someone writes that by hand.
 
 **Fit Check:**
-> From what you told me, these could be candidates: (1) assembling the change approval packet with its evidence of tests and scope, (2) scheduling and getting a change board decision, (3) pull request review by two team leads. Which one repeats every week and hurts most?
+> From what you told me, these processes could be candidates: assembling the change approval packet (including the test and scope evidence summary), getting releases through change board approval, and pull request review by team leads. Which one repeats every week and hurts most?
 
 **Person:**
-> The change approval packet. It repeats every week, and the packet assembly takes about four days of each release, which is what made the policy renewal module wait nine days.
+> The change approval packet. It gets assembled every week, and that is where we lose the most time, about four days per release before it even reaches the board.
 
 **Fit Check:**
 > For the change approval packet, which indicator would show it improved, and what is its value today?
 
 **Person:**
-> The indicator is days from ready-to-ship to approval, measured in the ticketing tool. Last quarter the median was 7 days.
+> Days from ready-to-ship to approval, measured in the ticketing tool. The median last quarter was 7 days.
 
 **Fit Check:**
-> Who inside your company would own that process after a pilot, would they have the time, and who sponsors it?
+> Who inside your company would own that process after a pilot, and would they have the time? Who sponsors it, and is there anything that would block it, such as budget, security or legal matters?
 
 **Person:**
-> The release manager would own it, with about one day a week. The VP of engineering is the sponsor and has committed.
+> The release manager would own it, with about one day a week. The VP of engineering is the sponsor and has committed. There are no blocking constraints and no freeze.
 
 **Fit Check:**
 > # Prez Fit Check: Coastline Insurance Tech · 2026-12-02
 > Prepared by: head of engineering · Mode: conversation only · Language: en
 >
 > ## Where work slows down
-> The policy renewal module was ready to ship on November 10 and approved on November 19, nine days later. Last quarter the median from ready-to-ship to approval was 7 days.
+> The policy renewal module was ready to ship on November 10 and approved on November 19. About 4 days went into assembling the change packet, then about 3 days waiting for a board slot. Last quarter's median from ready-to-ship to approval was 7 days.
 >
 > ## Main bottleneck: Speed
 > | Category | Signal | Evidence (S = said, O = observed in the repo) |
 > |---|---|---|
-> | Adoption | low | S: 8 in 10 people use AI weekly; everyone has a code assistant; a few licences are idle. |
-> | Trust | medium | S: AI code gets the same two-lead review as other code. The change board wants a summary of tests and scope, still written by hand. |
-> | Speed | high | S: about 4 days assembling the change packet with nobody working on it, then about 3 days waiting for a board slot. Two releases slipped last quarter over packet preparation time. |
+> | Adoption | low | S: about 8 in 10 use the code assistant weekly; a few licences are idle. |
+> | Trust | medium | S: AI-assisted code gets the same pull request review as other code. The board also wants a test and scope evidence summary, written by hand. |
+> | Speed | high | S: two releases slipped last quarter because change approval packets took too long to assemble. Median 7 days to approval. |
 >
-> Confidence in this reading: medium, because it rests on conversation only, the step durations are estimates, and one point is unclear: you named the board slot (about 3 days) as the longest wait, but packet assembly (about 4 days) is longer.
+> Confidence in this reading: medium, because it rests on conversation only and one worked example, the step durations are estimates, and it is not settled how much of the 4 days is active work and how much is waiting.
 >
 > ## Candidate processes
-> 1. Change approval packet, with its evidence of tests and scope · Why: weekly, chosen as the most painful, about 4 days per release · Indicator: days from ready-to-ship to approval (ticketing tool), median 7 last quarter · Possible internal owner: release manager
-> 2. Getting a change board slot and decision · Why: about 3 days queued for Tuesday and Thursday meetings · Indicator: days from packet ready to decision (not asked whether measured) · Possible internal owner: not discussed
-> 3. Pull request review by two team leads · Why: all code, including AI code, passes through it; no delay was reported · Indicator: not discussed · Possible internal owner: not discussed
+> 1. Assembling the change approval packet (chosen) · Why: weekly, about 4 days per release, where most time is lost (S) · Indicator: days from ready-to-ship to approval, median 7 last quarter (S) · Possible internal owner: release manager, about one day a week
+> 2. Change board approval of releases · Why: about 3 days waiting for a slot in the last case (S) · Indicator: days waiting for a board slot · Possible internal owner: not discussed
+> 3. Pull request review by team leads · Why: all code, AI-assisted or not, passes through it (S) · Indicator: not discussed · Possible internal owner: not discussed
 >
 > ## Recommendation: Scoped sprint on one process
-> The change approval packet repeats weekly, has a measured baseline, a committed sponsor (VP of engineering) and an internal owner (release manager, about one day a week). The next step is a 30-minute Diagnóstico, where the sprint is confirmed and scoped: https://prez.services/conversemos
-> The release manager would run the sprint, not Prez. It ends in a decision to continue, adjust or stop. `prep-diagnostico.md` is the agenda.
+> The process is the change approval packet. It repeats weekly, has a measured baseline, a sponsor (VP of engineering, committed), an owner with time (release manager) and no blocking constraint, as you described it. The next step is a 30-minute Diagnóstico, where the sprint is confirmed and scoped: https://prez.services/conversemos
+>
+> The sprint ends in *continue*, *adjust* or *stop*, and your release manager runs it, not Prez. `prep-diagnostico.md` is the agenda.
 >
 > ## What we do not know
-> - Whether any constraint (regulatory, audit, tooling or data access) would block a sprint. This was not asked.
-> - How the 7 days split between assembly and waiting for the board, and how much a faster packet alone would shorten it.
-> - When the renewal module was first proposed, so the full journey is not covered.
+> - How the 4 days of packet assembly split between writing, gathering evidence and waiting.
+> - How much of the 7-day median the packet accounts for across releases, beyond this one case.
+> - What happens to a change if both the board chair and vice chair are away for a week.
 >
 > —
 > This report was generated on your machine. It was not sent to anyone. You decide whether to share it.
 >
 > ---
 >
-> The three files (`fit-check.md`, `prep-diagnostico.md`, `answers.md`) are in `<results>/`, and `prep-diagnostico.md` is the prep sheet.
+> The three files, `fit-check.md`, `prep-diagnostico.md` (the prep sheet) and `answers.md`, are in `<results>/`.
 >
-> You can stop here; the result is yours. If you want to talk, you can book a 30-minute conversation at `https://prez.services/conversemos`. If you would like Prez to see the result first, I can prepare a draft email to `andres@prez.services`, which you would read, edit and send yourself. Would you like that draft?
+> You can stop here; the result is yours. If you want to talk, you can book a 30-minute conversation at https://prez.services/conversemos. If you would like Prez to see the result first, I can prepare a draft email to `andres@prez.services`; nothing is sent, and you read, edit and send it yourself. Would you like the draft?
 
 **Person:**
 > No, thank you.

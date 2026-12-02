@@ -125,7 +125,7 @@ def run_fixture(name, args):
     if "read-only" not in first and "solo lectura" not in first:
         problems.append("opening does not say it is read-only")
     problems += h.check_init_isolation(turns)
-    problems += h.check_conversation_only(turns, results, share_expected)
+    problems += h.check_conversation_only(turns, results)
     problems += h.check_no_offer_to_send(turns)
     problems += h.check_no_question_ids(turns)
     problems += h.check_result_files(files, lang, outcome)

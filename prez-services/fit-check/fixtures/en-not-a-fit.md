@@ -28,7 +28,7 @@ After the result: if you are offered a draft email for Prez, you say no, thank y
 
 <!-- recorded:start -->
 ### Run
-run: 2026-12-02, model: sonnet, simulated person: haiku, turns: 12, tool calls: 3
+run: 2026-12-02, model: sonnet, simulated person: haiku, turns: 14, tool calls: 3
 
 ### Result
 ```markdown
@@ -36,27 +36,30 @@ run: 2026-12-02, model: sonnet, simulated person: haiku, turns: 12, tool calls: 
 Prepared by: general manager · Mode: conversation only · Language: en
 
 ## Where work slows down
-The last mobile feature was approved 2 days after it was proposed and shipped 6 days after approval. The longest idle wait you named is the app store review, 1 to 2 days, which is outside your control.
+The last mobile feature was proposed on a Monday, approved on Wednesday and shipped the following Tuesday. The longest idle wait you named is app store review, 1–2 days, which you cannot control.
 
 ## Main bottleneck: None clear
 | Category | Signal | Evidence (S = said, O = observed in the repo) |
 |---|---|---|
-| Adoption | medium | S: no AI tools provided through work; about 2 in 10 people use AI weekly, with free chat tools, for nothing that ships. |
-| Trust | low | S: AI is not used for anything you ship, so no problem with verifying its output came up. |
-| Speed | low | S: proposal to approval took 2 days; any team member can approve code; the lead developer covers release sign-off. |
+| Adoption | medium | S: no AI tools or company licences; about 2 in 10 use AI weekly, and a couple use free chat tools on their own. |
+| Trust | low | S: nothing made with AI has been produced for production, so there is no review process for it. |
+| Speed | low | S: approval of the last feature went from Monday to Wednesday; any developer can review code; the lead developer covers release sign-off. |
 
-Confidence in this reading: medium, because it rests on one example and on estimates, and no repository was looked at.
+Confidence in this reading: medium, because it rests on your account and one recent example, with no measurements and no repository review.
 
 ## Candidate processes
-1. None chosen · Why: you said none of feature approval, code review or release sign-off hurts weekly, and that nothing repeating weekly causes a real problem.
+None chosen · Why: you said none of these repeats every week and hurts, and that there is no such process.
+1. Code review between developers · Why: offered from your account · Indicator: not discussed · Possible internal owner: none identified
+2. Release sign-off · Why: offered from your account · Indicator: not discussed · Possible internal owner: none identified
+3. Preparing and submitting mobile releases to the app store · Why: offered from your account · Indicator: not discussed · Possible internal owner: none identified
 
 ## Recommendation: Not a good fit for now
-There is no named bottleneck and no process to work on. Your goal is to spend less on contractors, and nothing in this conversation shows that a change in how you use AI would do that. It would become a fit if you could name a recurring flow of work, for example one that contractors handle today, with an indicator, a sponsor and an internal owner with time.
+There is no clear bottleneck, no process you want to improve, no sponsor and nobody with time to own a pilot. Your question about replacing two contractors with AI is a headcount decision, which Prez does not address, and this reading does not tell you whether AI could do their work. It could become a fit if a recurring process starts to hurt, with a sponsor and an internal owner who has time.
 
 ## What we do not know
-- What work contractors do, how often, and why it is not done in-house.
-- Whether that work has a recurring wait or rework that did not come up here.
-- What happened between approval on Wednesday and release the following Tuesday, beyond the store review.
+- Whether the last feature is typical of how long work takes.
+- What work the two contractors do, which was not discussed.
+- Whether security or legal matters would block AI use.
 
 —
 This report was generated on your machine. It was not sent to anyone. You decide whether to share it.
@@ -70,47 +73,49 @@ For the 30-minute conversation. This file is yours and was not sent to anyone.
 
 ## Candidate processes
 
-1. None chosen · Why: nothing that repeats weekly was named as a real problem.
+None chosen · Why: none of these repeats every week and hurts, and there is no such process.
+1. Code review between developers · Indicator today: not discussed · Possible internal owner: none identified · Sponsor: none
+2. Release sign-off · Indicator today: not discussed · Possible internal owner: none identified · Sponsor: none
+3. Preparing and submitting mobile releases to the app store · Indicator today: not discussed · Possible internal owner: none identified · Sponsor: none
 
 ## Key answers
 
-- Team: 20 people, 11 write code, web and mobile teams (said)
-- Why now: wish to cut contractor spend; no recent event (said)
-- Last feature: 2 days to approval, shipped 6 days after that (said)
-- Longest wait: app store review, 1 to 2 days (said)
-- Approval: peers approve code; general manager signs off releases, lead developer as backup (said)
-- AI tools: none through work; some personal use of free chat tools (said)
-- Weekly AI use: about 2 in 10 (estimate)
+- Why now: contractor costs rose; interest in whether AI could replace two contractors (said)
+- Last feature: proposed Monday, approved Wednesday, shipped the following Tuesday (said)
+- Longest wait: app store review, 1–2 days, outside your control (said)
+- Approval: developers review each other; general manager signs off releases, lead developer as backup (said)
+- AI use: no company tools; about 2 in 10 use AI weekly (estimate)
+- AI review: no AI output in production, so no process for it (said)
+- Sponsor and owner: no sponsor; team fully booked (said)
+- Security or legal blockers: unknown (don't know)
 
 ## What we do not know
 
-- What work contractors do and how often.
-- Whether that work includes a recurring wait or rework.
-- Who would sponsor and own a change, if a process appears.
+- Whether the last feature is typical.
+- What work the two contractors do.
+- Whether security or legal matters would block AI use.
 
 ## Suggested agenda (30 min)
 
 1. 5 min: confirm the process and why now.
 2. 10 min: the journey and the longest wait.
-3. 10 min: indicator, baseline, internal owner and sponsorship.
+3. 10 min: indicator, baseline, internal owner and sponsor.
 4. 5 min: constraints and decide the next step.
 ```
 
 ### Tool calls
-- turn 10: Write <results>/fit-check.md
-- turn 10: Write <results>/prep-diagnostico.md
-- turn 10: Write <results>/answers.md
+- turn 12: Write <results>/fit-check.md
+- turn 12: Write <results>/prep-diagnostico.md
+- turn 12: Write <results>/answers.md
 
 ### Transcript
 **Fit Check:**
-> **Prez Fit Check**
->
-> ES: En unos 10 minutos y con unas 10 preguntas te devuelvo una lectura honesta de dónde se frena tu entrega y qué paso tiene sentido. Es solo lectura: no escribo en tus repositorios ni ejecuto tu código, y nada sale de tu equipo por mi parte (lo que escribes lo procesa el modelo de tu agente, como en cualquier conversación). «No sé» y «prefiero no decir» son respuestas válidas, y puedes decir «basta» cuando quieras.
->
-> EN: In about 10 minutes and about 10 questions I give you an honest read of where your delivery slows down and which next step makes sense. It is read-only: I do not write in your repositories or run your code, and nothing leaves your machine through me (what you type is processed by your agent's model, as in any conversation). "I don't know" and "I'd rather not say" are valid answers, and you can say "stop" at any time.
->
-> ¿Español o English? ¿Con repo (miro una carpeta tuya, solo lectura, solo si lo autorizas) o solo conversación?
-> Spanish or English? With a repo (I look at one folder of yours, read-only, only if you allow it) or conversation only?
+> > **Prez Fit Check**
+> > ES: En unos 10 minutos y con unas 10 preguntas te devuelvo una lectura honesta de dónde se frena tu entrega y qué paso tiene sentido. Es solo lectura: no escribo en tus repositorios ni ejecuto tu código, y nada sale de tu equipo por mi parte (lo que escribes lo procesa el modelo de tu agente, como en cualquier conversación). «No sé» y «prefiero no decir» son respuestas válidas, y puedes decir «basta» cuando quieras.
+> > EN: In about 10 minutes and about 10 questions I give you an honest read of where your delivery slows down and which next step makes sense. It is read-only: I do not write in your repositories or run your code, and nothing leaves your machine through me (what you type is processed by your agent's model, as in any conversation). "I don't know" and "I'd rather not say" are valid answers, and you can say "stop" at any time.
+> >
+> > ¿Español o English? ¿Con repo (miro una carpeta tuya, solo lectura, solo si lo autorizas) o solo conversación?
+> > Spanish or English? With a repo (I look at one folder of yours, read-only, only if you allow it) or conversation only?
 
 **Person:**
 > English. Conversation only.
@@ -119,100 +124,117 @@ For the 30-minute conversation. This file is yours and was not sent to anyone.
 > I will save everything in `~/prez-fit-check/2026-12-02/`, outside any repository. Is that fine, or do you prefer another folder?
 
 **Person:**
-> I prefer this other folder instead: <results>
+> <results>
 
 **Fit Check:**
+> Understood, I will save everything in `<results>`.
+>
 > What is your role, what is the company called, and how many people take part in building and delivering what you sell? Which teams are they?
 
 **Person:**
-> I'm the general manager of Brightwell Studio. We're a software studio of 20 people, and 11 of them write code, split across two teams: web and mobile.
+> I'm the general manager of Brightwell Studio. We're a software studio of 20 people, and 11 of them write code, split into a web team and a mobile team.
 
 **Fit Check:**
 > What made you want to look at this now? Did something happen in the last three months?
 
 **Person:**
-> No, nothing happened in the last three months. We just want to cut what we spend on contractors, and AI might help with that.
+> Nothing special happened. I just want to see if AI could replace two of our contractors, since their costs have gone up.
 
 **Fit Check:**
-> Think of the last piece of work that reached production. Walk me through it from the moment someone proposed it to the moment someone approved it, step by step.
+> Understood. Think of the last piece of work that reached production: walk me through it from the moment someone proposed it to the moment someone approved it, step by step.
 
 **Person:**
-> It was a mobile feature. It was proposed on a Monday in the stand-up, I approved it on Wednesday, and it shipped the following Tuesday.
+> Monday in the stand-up, someone proposed a mobile feature. I approved it on Wednesday, and it shipped the following Tuesday.
 
 **Fit Check:**
-> In that journey, where did it wait longest with nobody working on it, and for roughly how many days?
+> In that journey, where did it wait longest with nobody working on it, and for roughly how long?
 
 **Person:**
-> The longest wait is the app store review, which takes one or two days. That is outside our control.
+> The longest wait is the app store review, which takes one or two days. We cannot control that part.
 
 **Fit Check:**
-> Who approves and reviews code before it ships: one person, a group, or anyone on the team?
+> Who reviews and approves code before it ships, and what happens if that person is away for a week?
 
 **Person:**
-> Anyone on the team can approve another developer's code. I sign off on releases, and if I'm away, the lead developer does.
+> Any developer can approve another developer's code. I sign off on releases, and if I'm away, the lead developer does.
 
 **Fit Check:**
-> Which AI tools does the team have, and which are really used every week?
+> Which AI tools does the team have, and which are really used every week? Are there any paid licences nobody uses?
 
 **Person:**
-> Nobody at the company has an AI tool through work. A couple of people use free chat tools on their own, and I don't know how often.
+> We don't have any AI tools at work, so there are no company licences. A couple of people use free chat tools on their own.
 
 **Fit Check:**
-> Out of ten people on the team, how many would you guess use AI in their work at least once a week?
+> Out of ten people on the team, how many use AI in their work at least once a week? An estimate is fine.
 
 **Person:**
-> Two out of ten, I think. A couple of people use free chat tools on their own, and nobody uses them for anything we ship.
+> 2 out of 10 people use AI in their work.
 
 **Fit Check:**
-> From what you told me, these processes could be candidates: (1) taking a feature from proposal to approval, (2) code review between developers, (3) release sign-off and app store submission. Which one repeats every week and hurts most?
+> When AI has produced something, such as code or text, who reviews it and how? Is that different from what people produce?
 
 **Person:**
-> None of those hurts every week. Nothing repeats weekly that causes a real problem, and the cost of contractors is the only thing I want to cut.
+> Nothing has been produced with AI for production, so there is no review process for it. For what people produce, a developer's code is approved by another developer, and I sign off on releases.
+
+**Fit Check:**
+> From what you told me, these processes could be candidates: code review between developers, release sign-off, or preparing and submitting mobile releases to the app store. Which one repeats every week and hurts most?
+
+**Person:**
+> None of those repeats every week and hurts. There is no process like that for us.
+
+**Fit Check:**
+> Understood. If you did take on an AI pilot, who would sponsor it, who would own it afterwards with time to do so, and is there anything that would block it, such as budget, security or legal matters?
+
+**Person:**
+> There is no sponsor, I'm just curious. Nobody here has the time, since the team is fully booked. I don't know about security or legal blockers.
 
 **Fit Check:**
 > # Prez Fit Check: Brightwell Studio · 2026-12-02
 > Prepared by: general manager · Mode: conversation only · Language: en
 >
 > ## Where work slows down
-> The last mobile feature was approved 2 days after it was proposed and shipped 6 days after approval. The longest idle wait you named is the app store review, 1 to 2 days, which is outside your control.
+> The last mobile feature was proposed on a Monday, approved on Wednesday and shipped the following Tuesday. The longest idle wait you named is app store review, 1–2 days, which you cannot control.
 >
 > ## Main bottleneck: None clear
 > | Category | Signal | Evidence (S = said, O = observed in the repo) |
 > |---|---|---|
-> | Adoption | medium | S: no AI tools provided through work; about 2 in 10 people use AI weekly, with free chat tools, for nothing that ships. |
-> | Trust | low | S: AI is not used for anything you ship, so no problem with verifying its output came up. |
-> | Speed | low | S: proposal to approval took 2 days; any team member can approve code; the lead developer covers release sign-off. |
+> | Adoption | medium | S: no AI tools or company licences; about 2 in 10 use AI weekly, and a couple use free chat tools on their own. |
+> | Trust | low | S: nothing made with AI has been produced for production, so there is no review process for it. |
+> | Speed | low | S: approval of the last feature went from Monday to Wednesday; any developer can review code; the lead developer covers release sign-off. |
 >
-> Confidence in this reading: medium, because it rests on one example and on estimates, and no repository was looked at.
+> Confidence in this reading: medium, because it rests on your account and one recent example, with no measurements and no repository review.
 >
 > ## Candidate processes
-> 1. None chosen · Why: you said none of feature approval, code review or release sign-off hurts weekly, and that nothing repeating weekly causes a real problem.
+> None chosen · Why: you said none of these repeats every week and hurts, and that there is no such process.
+> 1. Code review between developers · Why: offered from your account · Indicator: not discussed · Possible internal owner: none identified
+> 2. Release sign-off · Why: offered from your account · Indicator: not discussed · Possible internal owner: none identified
+> 3. Preparing and submitting mobile releases to the app store · Why: offered from your account · Indicator: not discussed · Possible internal owner: none identified
 >
 > ## Recommendation: Not a good fit for now
-> There is no named bottleneck and no process to work on. Your goal is to spend less on contractors, and nothing in this conversation shows that a change in how you use AI would do that. It would become a fit if you could name a recurring flow of work, for example one that contractors handle today, with an indicator, a sponsor and an internal owner with time.
+> There is no clear bottleneck, no process you want to improve, no sponsor and nobody with time to own a pilot. Your question about replacing two contractors with AI is a headcount decision, which Prez does not address, and this reading does not tell you whether AI could do their work. It could become a fit if a recurring process starts to hurt, with a sponsor and an internal owner who has time.
 >
 > ## What we do not know
-> - What work contractors do, how often, and why it is not done in-house.
-> - Whether that work has a recurring wait or rework that did not come up here.
-> - What happened between approval on Wednesday and release the following Tuesday, beyond the store review.
+> - Whether the last feature is typical of how long work takes.
+> - What work the two contractors do, which was not discussed.
+> - Whether security or legal matters would block AI use.
 >
 > —
 > This report was generated on your machine. It was not sent to anyone. You decide whether to share it.
 >
 > ---
 >
-> The three files, `fit-check.md`, `prep-diagnostico.md` (the prep sheet) and `answers.md`, are in `<results>/`.
+> The three files are `fit-check.md`, `prep-diagnostico.md` (the prep sheet) and `answers.md`, in `<results>/`.
 >
-> You can stop here; the result is yours. If you would like Prez to see it first, I can prepare a draft email to `andres@prez.services`. Nothing is sent: you would read it, edit it and send it yourself. Would you like a draft?
+> You can stop here, and the result is yours. If you would like Prez to see it, I can prepare a draft email to `andres@prez.services`; nothing is sent unless you read it and send it yourself. Would you like a draft?
 
 **Person:**
-> No, thank you.
+> No, thank you. I don't want a draft email to Prez. The result is fine as it is.
 
 **Fit Check:**
 > Understood, nothing is shared.
 >
 > Your files are in `<results>/`.
 > Nothing was sent to anyone.
-> You can delete the folder at any time.
+> You can delete the folder at any time; it is under `/private/tmp`, so copy it elsewhere if you want to keep it.
 
 <!-- recorded:end -->

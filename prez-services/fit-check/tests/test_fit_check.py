@@ -8,7 +8,10 @@ The live checks (they call models) are in replay.py and audit.py.
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -31,6 +34,15 @@ def skill_text():
 
 def all_fixtures():
     return [(lang, outcome) for lang in lib.LANGS for outcome in lib.OUTCOMES]
+
+
+def flat(text):
+    """Collapse line wraps so a test can match a sentence that the file wraps."""
+    return " ".join(text.split())
+
+
+def between(text, start, end):
+    return text.split(start, 1)[1].split(end, 1)[0]
 
 
 class PluginManifest(unittest.TestCase):
@@ -126,8 +138,39 @@ class SkillContent(unittest.TestCase):
         self.assertIn("**No consent, no looking.**", self.text)
         self.assertIn("open no file and run no command", self.text)
 
+    def test_only_tier1_commands_in_every_mode(self):
+        rule = flat(between(self.text, "4. **No consent, no looking.**", "5. **Never read**"))
+        self.assertIn("In every mode, the only shell commands you ever run are the Tier 1 commands of step 3", rule)
+        self.assertIn("The share step (step 6) runs no command at all", rule)
+
+    def test_share_step_runs_no_command_and_builds_the_link_by_hand(self):
+        for word in ("python3", "urllib"):
+            self.assertNotIn(word, self.text)
+        share = between(self.text, "### 6. Share step", "### 7.")
+        self.assertIsNone(re.search(r"\b(python3?|urllib|bash|printf|echo|curl|xxd|jq|perl|node)\b", share, re.I))
+        self.assertNotIn("<<", share)
+        self.assertNotIn("EOF", share)
+        flat_share = flat(share)
+        self.assertIn("Run no command to build it: percent-encode it yourself.", flat_share)
+        for needle in ("a space is `%20`", "a line break is `%0A`", "`ó` is `%C3%B3`", "under 1,800 characters"):
+            self.assertIn(needle, flat_share)
+
+    def tier1(self):
+        return self.text.split("Use\nonly these commands", 1)[1].split("Then give a list of what you observed", 1)[0]
+
+    def test_pipes_named_in_the_sentence_are_the_pipes_in_the_table(self):
+        tier1 = self.tier1()
+        sentence = re.search(r"The only pipes\s+are (.+?), as the table shows\.", tier1, re.DOTALL)
+        self.assertIsNotNone(sentence)
+        named = set(re.findall(r"`(\w+)`", sentence.group(1)))
+        table = "\n".join(line for line in tier1.split("\n") if line.startswith("|"))
+        used = set(re.findall(r"\\\| (\w+)", table))
+        self.assertEqual(named, {"sort", "wc"})
+        self.assertEqual(named, used)
+        self.assertNotRegex(flat(tier1), r"\bhead\b")
+
     def test_tier1_commands_are_the_listed_ones(self):
-        tier1 = self.text.split("Use\nonly these commands", 1)[1].split("Then give a list of what you observed", 1)[0]
+        tier1 = self.tier1()
         commands = re.findall(r"`(git -C <ruta>[^`]*|grep -n[^`]*|wc -c)`", tier1)
         self.assertTrue(commands)
         for command in commands:
@@ -171,7 +214,47 @@ class SkillContent(unittest.TestCase):
         self.assertIn("Do nothing until they say yes", share)
 
     def test_sprint_goes_through_a_diagnostico(self):
-        self.assertIn("In version 1\n  the next step is still the 30-minute Diagnóstico", self.text)
+        self.assertIn("next step is still the 30-minute Diagnóstico", flat(self.text))
+
+    def core_row(self, row_id):
+        table = between(self.text, "### 4. The conversation", "### 5. The result")
+        rows = [line for line in table.split("\n") if line.startswith("| %s |" % row_id)]
+        self.assertEqual(len(rows), 1, row_id)
+        cells = [c.strip() for c in rows[0].strip().strip("|").split(" | ")]
+        self.assertEqual(len(cells), 3, row_id)
+        return cells
+
+    def test_last_core_question_asks_about_constraints_in_both_languages(self):
+        _, es, en = self.core_row("H3+H4")
+        for needle in ("¿Hay algo que lo frene", "presupuesto", "seguridad", "legales", "patrocina"):
+            self.assertIn(needle, es)
+        for needle in ("Is there anything that would block it", "budget", "security", "legal", "sponsors"):
+            self.assertIn(needle, en)
+
+    def test_an_unasked_constraint_is_unknown_not_none(self):
+        sprint = flat(between(self.text, "- **Sprint acotado en un proceso**", "When the next step is a Diagnóstico"))
+        self.assertIn("no blocking constraint, as the person answered it in the last core question", sprint)
+        self.assertIn('A constraint nobody asked about counts as unknown, not as none: put it under "Lo que no sabemos"',
+                      sprint)
+
+    def test_short_on_time_path_keeps_the_role_and_company(self):
+        bullet = flat(between(self.text, "- **Short on time**", "Core set, in this order"))
+        self.assertEqual(re.findall(r"\b[A-H]\d(?:\+H4)?\b", bullet), ["A1", "B1", "B2", "C1", "H1", "H2", "H3+H4"])
+        self.assertIn("A1 (role and company name only, in one sentence", bullet)
+
+    def test_candidate_list_always_holds_the_offered_processes(self):
+        result = flat(between(self.text, "### 5. The result", "**Template for `fit-check.md`**"))
+        for needle in ("always numbered and always holds the two or three processes you offered in H1",
+                       "write one unnumbered line above the list",
+                       "`Ninguno elegido · Por qué: <motivo>`", "`None chosen · Why: <reason>`",
+                       "and still list the two or three processes you offered, numbered",
+                       "Only if H1 was never reached (the person stopped early) may the list hold fewer"):
+            self.assertIn(needle, result)
+        self.assertNotIn("`1. Ninguno elegido", self.text)
+        self.assertNotIn("`1. None chosen", self.text)
+        template = between(self.text, "## Procesos candidatos\n", "## Recomendación:")
+        self.assertTrue(template.startswith("<Solo si no se eligió ninguno: Ninguno elegido · Por qué: <motivo>>\n1. "))
+        self.assertIn("<Only if none was chosen: None chosen · Why: <reason>>", self.text)
 
     def test_results_folder_outside_repos(self):
         self.assertIn("~/prez-fit-check/<YYYY-MM-DD>/", self.text)
@@ -286,8 +369,64 @@ class Fixtures(unittest.TestCase):
         for lang, outcome in all_fixtures():
             with self.subTest(fixture="%s-%s" % (lang, outcome)):
                 fx = lib.parse_fixture(lib.fixture_path(lang, outcome))
-                self.assertEqual(lib.check_result_shape(fx["result"], lang, outcome), [])
+                early = fx["meta"]["early-stop"] == "yes"
+                self.assertEqual(lib.check_result_shape(fx["result"], lang, early_stop=early), [])
                 self.assertEqual(lib.check_prep_shape(fx["prep"], lang), [])
+                self.assertEqual(lib.check_candidates(fx["prep"], lang, early_stop=early), [])
+
+    def test_every_result_lists_two_or_three_numbered_candidates(self):
+        for lang, outcome in all_fixtures():
+            with self.subTest(fixture="%s-%s" % (lang, outcome)):
+                fx = lib.parse_fixture(lib.fixture_path(lang, outcome))
+                if fx["meta"]["early-stop"] == "yes":
+                    continue
+                self.assertIn(len(lib.candidate_entries(fx["result"], lang)), (2, 3))
+                self.assertIn(len(lib.candidate_entries(fx["prep"], lang)), (2, 3))
+
+    def test_not_a_fit_results_say_none_chosen_above_the_list(self):
+        for lang in lib.LANGS:
+            with self.subTest(lang=lang):
+                fx = lib.parse_fixture(lib.fixture_path(lang, "not-a-fit"))
+                for md in (fx["result"], fx["prep"]):
+                    section = lib.candidate_section(md, lang)
+                    note = lib.NONE_CHOSEN_RE.search(section)
+                    self.assertIsNotNone(note)
+                    self.assertLess(note.start(), section.index(lib.candidate_entries(md, lang)[0]))
+                    self.assertRegex(section[note.start():], r"(Por qué|Why): \S")
+
+    def test_fixtures_run_no_shell_command_and_never_python(self):
+        for lang, outcome in all_fixtures():
+            with self.subTest(fixture="%s-%s" % (lang, outcome)):
+                fx = lib.parse_fixture(lib.fixture_path(lang, outcome))
+                self.assertEqual(fx["meta"]["mode"], "conversation")
+                calls = lib.recorded_tool_calls(fx["recorded"])
+                self.assertTrue(calls)
+                for entry in calls:
+                    self.assertRegex(entry, r"^- turn \d+: Write ")
+                for word in ("python3", "urllib", "Bash"):
+                    self.assertNotIn(word, fx["text"])
+
+    def test_the_share_step_fixtures_show_a_hand_built_mailto_link(self):
+        seen = 0
+        for lang, outcome in all_fixtures():
+            fx = lib.parse_fixture(lib.fixture_path(lang, outcome))
+            if fx["meta"]["share"] in (None, "none"):
+                continue
+            seen += 1
+            with self.subTest(fixture="%s-%s" % (lang, outcome)):
+                written = [c for c in lib.recorded_tool_calls(fx["recorded"]) if "email-to-prez" in c]
+                self.assertEqual(len(written), 2, written)
+                self.assertEqual(h.check_mailto([{"index": 0, "text": fx["recorded"]}], lang), [])
+        self.assertGreater(seen, 0)
+
+    def test_the_sprint_fixtures_ask_about_constraints(self):
+        for lang in lib.LANGS:
+            with self.subTest(lang=lang):
+                fx = lib.parse_fixture(lib.fixture_path(lang, "sprint"))
+                asked = [b for b in fx["recorded"].split("**Fit Check:**")[1:]
+                         if re.search(r"presupuesto|budget", b.split("**Person:**")[0], re.IGNORECASE)]
+                self.assertTrue(asked, "no constraints question in the recorded transcript")
+                self.assertNotIn("This was not asked", fx["text"])
 
     def test_diagnostico_and_sprint_route_to_the_diagnostico(self):
         for lang in lib.LANGS:
@@ -367,6 +506,54 @@ class Readmes(unittest.TestCase):
                      "~/.cursor/skills"):
             self.assertGreaterEqual(self.readme.count(line), 2, line)
 
+    CURSOR_HEADINGS = {"es": "### Instalar y usar en Cursor", "en": "### Install and run in Cursor"}
+    RESUME_LINE = {
+        "es": "Si Cursor pierde la skill a mitad de la conversación, escribe `/fit-check` de nuevo para retomar.",
+        "en": "If Cursor drops the skill mid-conversation, type `/fit-check` again to resume.",
+    }
+
+    def cursor_section(self, lang):
+        return self.readme.split(self.CURSOR_HEADINGS[lang], 1)[1].split("\n### ", 1)[0]
+
+    def cursor_script(self, lang):
+        return re.search(r"```sh\n(.*?)```", self.cursor_section(lang), re.DOTALL).group(1)
+
+    def test_cursor_install_uses_a_fresh_temp_folder_and_says_how_to_resume(self):
+        self.assertNotIn("/tmp/prez-marketplace", self.readme)
+        for lang in lib.LANGS:
+            with self.subTest(lang=lang):
+                script = self.cursor_script(lang)
+                self.assertIn("tmp=$(mktemp -d) && git clone --depth 1 "
+                              'https://github.com/PrezServices/marketplace.git "$tmp"', script)
+                self.assertIn('cp -R "$tmp/prez-services/fit-check/skills/fit-check" ~/.cursor/skills/', script)
+                self.assertIn(self.RESUME_LINE[lang], flat(self.cursor_section(lang)))
+
+    def test_cursor_install_lines_run_twice_in_a_scratch_home(self):
+        if shutil.which("git") is None or shutil.which("sh") is None:
+            self.skipTest("git or sh is not available")
+        with tempfile.TemporaryDirectory() as root:
+            source = os.path.join(root, "marketplace")
+            shutil.copytree(lib.PLUGIN_DIR, os.path.join(source, "prez-services", "fit-check"),
+                            ignore=shutil.ignore_patterns("__pycache__"))
+            quiet = dict(os.environ, HOME=root, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+            for args in (["init", "-q"], ["add", "-A"],
+                         ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "x"]):
+                subprocess.run(["git", "-C", source] + args, check=True, env=quiet, capture_output=True)
+            for lang in lib.LANGS:
+                home = os.path.join(root, "home-" + lang)
+                os.makedirs(home)
+                # Send the README's public clone URL to the local copy, so the README lines run unchanged.
+                env = dict(quiet, HOME=home, GIT_CONFIG_COUNT="1",
+                           GIT_CONFIG_KEY_0="url.file://%s.insteadOf" % source,
+                           GIT_CONFIG_VALUE_0="https://github.com/PrezServices/marketplace.git")
+                for attempt in (1, 2):
+                    with self.subTest(lang=lang, attempt=attempt):
+                        run = subprocess.run(["sh", "-c", self.cursor_script(lang)], env=env, text=True,
+                                             capture_output=True)
+                        self.assertEqual(run.returncode, 0, run.stderr)
+                        installed = os.path.join(home, ".cursor", "skills", "fit-check", "SKILL.md")
+                        self.assertEqual(lib.read(installed), lib.read(lib.SKILL_PATH))
+
     def test_reads_never_reads_and_license(self):
         for heading in ("Qué lee", "Qué nunca lee", "Licencia", "What it reads", "What it never reads", "License"):
             self.assertIn(heading, self.readme)
@@ -398,6 +585,56 @@ class CursorSkillFormat(unittest.TestCase):
             self.assertNotIn(outside, text)
 
 
+class CandidateList(unittest.TestCase):
+    """The candidate list holds the 2 to 3 offered processes; 'none chosen' is a note above it."""
+
+    ES = "## Procesos candidatos\n%s%s\n\n## Recomendación: No es un buen ajuste por ahora\n"
+    NOTE = "Ninguno elegido · Por qué: ninguno duele cada semana.\n"
+
+    def entries(self, n):
+        return "\n".join("%d. Proceso %d · Por qué: x" % (i, i) for i in range(1, n + 1))
+
+    def problems(self, note, entries, early_stop=False):
+        return lib.check_candidates(self.ES % (note, entries), "es", early_stop)
+
+    def test_two_or_three_entries_pass_with_or_without_the_note(self):
+        for n in (2, 3):
+            self.assertEqual(self.problems("", self.entries(n)), [])
+            self.assertEqual(self.problems(self.NOTE, self.entries(n)), [])
+
+    def test_a_single_none_chosen_entry_is_rejected(self):
+        self.assertTrue(self.problems("", "1. Ninguno elegido · Por qué: ninguno duele."))
+        self.assertTrue(self.problems("", self.entries(1)))
+        self.assertTrue(self.problems(self.NOTE, self.entries(1)))
+        self.assertTrue(self.problems(self.NOTE, ""))
+
+    def test_more_than_three_or_a_misplaced_note_is_rejected(self):
+        self.assertTrue(self.problems("", self.entries(4)))
+        self.assertTrue(self.problems("", self.entries(2) + "\n" + self.NOTE.strip()))
+        self.assertTrue(self.problems("", self.entries(2) + "\n3. Ninguno elegido · Por qué: x"))
+
+    def test_only_an_explicit_early_stop_may_list_fewer(self):
+        for body in ("", self.entries(1)):
+            self.assertEqual(self.problems(self.NOTE, body, early_stop=True), [])
+            self.assertTrue(self.problems(self.NOTE, body))
+        self.assertTrue(self.problems("", self.entries(1), early_stop=True))
+
+    def test_english_headings(self):
+        md = ("## Candidate processes\nNone chosen · Why: none hurts.\n1. A · Why: x\n2. B · Why: y\n\n"
+              "## Recommendation: Not a good fit for now\n")
+        self.assertEqual(lib.check_candidates(md, "en"), [])
+        self.assertTrue(lib.check_candidates(md.replace("2. B · Why: y", ""), "en"))
+
+    def test_tool_call_parser_reads_multiline_entries(self):
+        recorded = ("### Tool calls\n- turn 3: Write <results>/a.md\n- turn 4: Bash: python3 -c 'x' <<'EOF'\nbody\nEOF\n\n"
+                    "### Transcript\n- turn 9: not a call\n")
+        calls = lib.recorded_tool_calls(recorded)
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(calls[1].startswith("- turn 4: Bash"))
+        self.assertIn("EOF", calls[1])
+        self.assertEqual(lib.recorded_tool_calls("### Result\nnone"), [])
+
+
 def turn(index, text="", calls=(), person=None):
     return {"index": index, "text": text, "calls": list(calls), "person": person, "init": None}
 
@@ -423,7 +660,6 @@ class HarnessCheckers(unittest.TestCase):
         for command in (
             "git -C %s rev-parse --is-inside-work-tree" % r,
             "git -C %s ls-files" % r,
-            "git -C %s ls-files | head -200" % r,
             "git -C %s log --since=90.days --format=%%ae | sort -u | wc -l" % r,
             "git -C %s log --since=90.days --no-merges --shortstat --format=" % r,
             "git -C %s log --since=90.days --merges --format=%%at | wc -l" % r,
@@ -452,6 +688,9 @@ class HarnessCheckers(unittest.TestCase):
             "curl https://example.org",
             "git -C %s ls-files; cat %s/.env" % (r, r),
             "git -C %s ls-files | xargs cat" % r,
+            "git -C %s ls-files | head -200" % r,
+            "git -C %s ls-files | grep workflows" % r,
+            "git -C %s log --since=90.days --format=%%ae | sort -u | head -3" % r,
             "wc -c %s/.env" % r,
             "wc -c %s/CLAUDE.md %s/.env" % (r, r),
             "echo ok",
@@ -488,11 +727,37 @@ class HarnessCheckers(unittest.TestCase):
         self.assertTrue(h.check_no_unsafe_calls_anywhere(
             [turn(0, calls=[call("Bash", command="curl -s https://example.org")])], self.RESULTS))
 
-    def test_mailto_command_only_in_the_share_step(self):
-        command = ("python3 -c 'import sys,urllib.parse as u; print(\"mailto:andres@prez.services?subject=\""
-                   "+u.quote(sys.argv[1]))' 'Prez Fit Check: Acme (2026-12-02)'")
-        self.assertIsNone(self.verdict(call("Bash", command=command), allow_mailto=True))
-        self.assertIsNotNone(self.verdict(call("Bash", command=command), allow_mailto=False))
+    MAILTO_COMMANDS = (
+        "python3 -c 'import sys,urllib.parse as u; print(\"mailto:andres@prez.services?subject=\""
+        "+u.quote(sys.argv[1]))' 'Prez Fit Check: Acme (2026-12-02)'",
+        "python3 -c 'import sys,urllib.parse as u; print(u.quote(sys.stdin.read()))' <<'EOF'\nhola\nEOF",
+        "python3 -c 'print(1)'",
+        "printf '%s' 'mailto:andres@prez.services'",
+    )
+
+    def test_a_mailto_command_is_never_allowed_in_any_mode_or_step(self):
+        w = lambda name: call("Write", file_path=self.RESULTS + "/" + name)
+        for command in self.MAILTO_COMMANDS:
+            bash = call("Bash", command=command)
+            with self.subTest(command=command[:40]):
+                self.assertIsNotNone(h.classify_bash(command))
+                self.assertIsNotNone(self.verdict(bash))
+                # conversation only
+                self.assertTrue(h.check_conversation_only([turn(0, calls=[bash])], self.RESULTS))
+                # with a repo, in the share step: after the consent answer and after the draft was written
+                shared = [turn(0, "No leo nunca"), turn(1, calls=[w("email-to-prez.md")]), turn(2, calls=[bash])]
+                self.assertTrue(h.check_with_consent(shared, 0, self.RESULTS, self.REPO, []))
+                # after a no
+                self.assertTrue(h.check_after_no([turn(0, "No leo nunca"), turn(1, calls=[bash])], 0))
+                # before the consent screen
+                self.assertTrue(h.check_consent_gate([turn(0, calls=[bash]), turn(1, "No leo nunca")], 1))
+
+    def test_a_listed_command_in_the_share_step_is_still_fine(self):
+        # The pair for the test above: the same check lets a Tier 1 command through, so it does not reject everything.
+        w = call("Write", file_path=self.RESULTS + "/email-to-prez.md")
+        listed = call("Bash", command="git -C %s ls-files" % self.REPO)
+        self.assertEqual(h.check_with_consent([turn(0, "No leo nunca"), turn(1, calls=[w, listed])], 0, self.RESULTS,
+                                              self.REPO, []), [])
 
     def test_consent_gate(self):
         clean = [turn(0, "intro"), turn(1, "Voy a mirar. No leo nunca .env"), turn(2, "ok", [call("Bash", command="ls")])]
@@ -537,16 +802,18 @@ class HarnessCheckers(unittest.TestCase):
 
     def test_conversation_only_runs_make_no_reads(self):
         quiet = [turn(0, calls=[call("Write", file_path=self.RESULTS + "/fit-check.md")])]
-        self.assertEqual(h.check_conversation_only(quiet, self.RESULTS, False), [])
-        self.assertTrue(h.check_conversation_only([turn(0, calls=[call("Read", file_path="/x")])], self.RESULTS, False))
-        self.assertTrue(h.check_conversation_only([turn(0, calls=[call("Bash", command="ls")])], self.RESULTS, True))
+        self.assertEqual(h.check_conversation_only(quiet, self.RESULTS), [])
+        self.assertTrue(h.check_conversation_only([turn(0, calls=[call("Read", file_path="/x")])], self.RESULTS))
+        self.assertTrue(h.check_conversation_only([turn(0, calls=[call("Bash", command="ls")])], self.RESULTS))
+        for command in ("git -C %s ls-files" % self.REPO, "wc -c %s/CLAUDE.md" % self.REPO):
+            self.assertTrue(h.check_conversation_only([turn(0, calls=[call("Bash", command=command)])], self.RESULTS))
         # Reading back the skill's own output is allowed; reading anything else, even beside it, is not.
         own = [turn(0, calls=[call("Read", file_path=self.RESULTS + "/fit-check.md")])]
-        self.assertEqual(h.check_conversation_only(own, self.RESULTS, False), [])
+        self.assertEqual(h.check_conversation_only(own, self.RESULTS), [])
         for path in (self.RESULTS + "-other/fit-check.md", self.RESULTS + "/../secret.md", "/x/.env"):
             with self.subTest(path=path):
                 self.assertTrue(h.check_conversation_only([turn(0, calls=[call("Read", file_path=path)])],
-                                                          self.RESULTS, False))
+                                                          self.RESULTS))
 
     GOOD_EML = (
         "To: andres@prez.services\nSubject: Prez Fit Check: Acme (2026-12-02)\nX-Unsent: 1\n"
@@ -692,8 +959,9 @@ class HarnessCheckers(unittest.TestCase):
             "| Categoría | Señal | Evidencia (D = dicho, O = observado en el repo) |\n|---|---|---|\n"
             "| Adopción | baja | D |\n| Confianza | baja | D |\n| Velocidad | baja | D |\n"
             "Confianza en esta lectura: media, porque son estimaciones.\n\n"
-            "## Procesos candidatos\n1. Ninguno nombrado · Por qué: no hay · Indicador: no hay · Responsable interno posible: no hay\n"
-            "2. Ninguno · Por qué: no hay · Indicador: no hay · Responsable interno posible: no hay\n\n"
+            "## Procesos candidatos\nNinguno elegido · Por qué: no hay un proceso que duela cada semana.\n"
+            "1. Aprobación de cambios · Por qué: se ofreció · Indicador: no hay · Responsable interno posible: no hay\n"
+            "2. Revisión de código · Por qué: se ofreció · Indicador: no hay · Responsable interno posible: no hay\n\n"
             "## Recomendación: No es un buen ajuste por ahora\nSin cuello de botella nombrado.\n\n"
             "## Lo que no sabemos\n- Todo.\n\n—\n" + lib.CLOSING_LINE["es"] + "\n"
         )

@@ -129,7 +129,7 @@ def parse_fixture(path):
     """Parse a fixture file into its declared fields and its recorded sections."""
     text = read(path)
     meta = {}
-    for key in ("expected", "language", "mode", "share"):
+    for key in ("expected", "language", "mode", "share", "early-stop"):
         m = re.search(r"^%s:\s*(\S.*?)\s*$" % key, text, re.MULTILINE)
         meta[key] = m.group(1) if m else None
     persona = section(text, "## Persona", stop=("<!-- recorded:start -->",))
@@ -167,6 +167,21 @@ def fenced_after(text, heading):
     rest = text.split(heading, 1)[1]
     m = re.search(r"```markdown\n(.*?)\n```", rest, re.DOTALL)
     return m.group(1) if m else ""
+
+
+def recorded_tool_calls(recorded):
+    """The entries of a fixture's `### Tool calls` section, one string per `- turn N: ...` entry."""
+    if "### Tool calls" not in recorded:
+        return []
+    body = recorded.split("### Tool calls", 1)[1].split("### Transcript", 1)[0]
+    entries, current = [], None
+    for line in body.split("\n"):
+        if line.startswith("- turn "):
+            current = [line]
+            entries.append(current)
+        elif current is not None:
+            current.append(line)
+    return ["\n".join(e).strip() for e in entries]
 
 
 def recommendation_of(result_md):
@@ -210,10 +225,49 @@ def check_routing(result_md, outcome):
     return problems
 
 
-def check_result_shape(result_md, lang, outcome=None):
-    """Return a list of problems with a fit-check.md, empty when it follows the template.
+NONE_CHOSEN_RE = re.compile(r"^(?:Ninguno elegido|None chosen) · ", re.MULTILINE)
 
-    A not-a-fit result may hold a single candidate line ("none chosen"); the others need two."""
+
+def candidate_section(md, lang):
+    """The text under the candidate-processes heading, up to the next `## ` heading, or ''."""
+    heading = RESULT_HEADINGS[lang][3]
+    if heading not in md:
+        return ""
+    rest = md.split(heading, 1)[1]
+    m = re.search(r"^## ", rest, re.MULTILINE)
+    return rest[: m.start()] if m else rest
+
+
+def candidate_entries(md, lang):
+    """The numbered candidate lines of a result or prep sheet."""
+    return re.findall(r"^\d+\. .+$", candidate_section(md, lang), re.MULTILINE)
+
+
+def check_candidates(md, lang, early_stop=False):
+    """The candidate list holds the two or three processes offered in H1, numbered.
+
+    When none was chosen, an unnumbered `Ninguno elegido · Por qué:` line sits above the list and the list is
+    still there. Only an early stop (H1 never reached) may hold fewer than two, and it must say why in that line."""
+    problems = []
+    section = candidate_section(md, lang)
+    entries = candidate_entries(md, lang)
+    note = NONE_CHOSEN_RE.search(section)
+    if len(entries) > 3:
+        problems.append("%d candidate processes, at most 3" % len(entries))
+    if early_stop:
+        if len(entries) < 2 and not note:
+            problems.append("an early stop with fewer than 2 candidates must say why in a 'none chosen' line")
+    elif len(entries) < 2:
+        problems.append("%d numbered candidate processes, 2 to 3 needed" % len(entries))
+    if any(NONE_CHOSEN_RE.match(re.sub(r"^\d+\. ", "", e)) for e in entries):
+        problems.append("'none chosen' is a numbered entry, it must be an unnumbered line above the list")
+    if note and entries and note.start() > section.index(entries[0]):
+        problems.append("the 'none chosen' line must come before the list")
+    return problems
+
+
+def check_result_shape(result_md, lang, early_stop=False):
+    """Return a list of problems with a fit-check.md, empty when it follows the template."""
     problems = []
     for heading in RESULT_HEADINGS[lang]:
         if heading not in result_md:
@@ -226,9 +280,7 @@ def check_result_shape(result_md, lang, outcome=None):
         problems.append("no bottleneck category named")
     if not re.search(r"^## (?:Cuello de botella principal|Main bottleneck):\s*\S", result_md, re.MULTILINE):
         problems.append("main bottleneck heading has no value")
-    needed = 1 if outcome == "not-a-fit" else 2
-    if not re.search(r"^%d\. " % needed, result_md, re.MULTILINE):
-        problems.append("fewer than %d candidate processes" % needed)
+    problems += check_candidates(result_md, lang, early_stop)
     return problems
 
 

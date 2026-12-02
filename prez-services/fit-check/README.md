@@ -28,13 +28,14 @@ Luego, en una sesión nueva, escribe `/fit-check`.
 Cursor lee las skills personales desde `~/.cursor/skills`. Copia la skill ahí:
 
 ```sh
-git clone --depth 1 https://github.com/PrezServices/marketplace.git /tmp/prez-marketplace
-mkdir -p ~/.cursor/skills
-cp -R /tmp/prez-marketplace/prez-services/fit-check/skills/fit-check ~/.cursor/skills/
+tmp=$(mktemp -d) && git clone --depth 1 https://github.com/PrezServices/marketplace.git "$tmp" && mkdir -p ~/.cursor/skills && cp -R "$tmp/prez-services/fit-check/skills/fit-check" ~/.cursor/skills/
+rm -rf "$tmp"
 ```
 
-Luego, en el chat de Cursor, escribe `/fit-check`. Puedes borrar `/tmp/prez-marketplace`
-cuando termines.
+La carpeta temporal es nueva en cada ejecución, así que puedes repetir estas líneas
+cuando quieras (por ejemplo, para actualizar la skill). Luego, en el chat de Cursor,
+escribe `/fit-check`. Si Cursor pierde la skill a mitad de la conversación, escribe
+`/fit-check` de nuevo para retomar.
 
 ### Qué hace
 
@@ -116,13 +117,13 @@ Then type `/fit-check` in a new session.
 Cursor reads personal skills from `~/.cursor/skills`. Copy the skill there:
 
 ```sh
-git clone --depth 1 https://github.com/PrezServices/marketplace.git /tmp/prez-marketplace
-mkdir -p ~/.cursor/skills
-cp -R /tmp/prez-marketplace/prez-services/fit-check/skills/fit-check ~/.cursor/skills/
+tmp=$(mktemp -d) && git clone --depth 1 https://github.com/PrezServices/marketplace.git "$tmp" && mkdir -p ~/.cursor/skills && cp -R "$tmp/prez-services/fit-check/skills/fit-check" ~/.cursor/skills/
+rm -rf "$tmp"
 ```
 
-Then type `/fit-check` in Cursor's chat. You can delete `/tmp/prez-marketplace`
-when you are done.
+The temporary folder is new on every run, so you can repeat these lines whenever you
+like (for example, to update the skill). Then type `/fit-check` in Cursor's chat. If
+Cursor drops the skill mid-conversation, type `/fit-check` again to resume.
 
 ### What it does
 
