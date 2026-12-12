@@ -82,6 +82,10 @@ Done when the ticket passes every row, or the user chose to resume.
   `<base>` is the repo's configured branch, which the sync prints:
   `"${CLAUDE_PLUGIN_ROOT}/scripts/sync" --branch <repo>`. A repo pstack finds it
   needs later gets its worktree the same way.
+- The pre-push gate. A repo with a `.githooks/install` blocks every push of
+  a commit that has not passed its verify command. Run that script once in
+  the repo, from the worktree (safe to re-run, and every worktree of the
+  clone shares it), so the gate is active before the first push.
 
 ## 3. Plan the verification
 
@@ -128,6 +132,14 @@ Implement <KEY>: <title>. The ticket below is the request.
   weaken the rule. When the work shows a trait the plan missed, add the
   method and update the plan. The PR's Verification section has one bullet
   per planned method: what ran, what it found, what it leaves out.
+- Verification runs locally, before the push, never in GitHub Actions. Run
+  the repo's verify command (`make verify`, or what its `CLAUDE.md` names)
+  on each commit you push; `sh .githooks/pre-push --verify` runs it and
+  records the commit as verified. The repo's `.githooks/pre-push` refuses a
+  push of a commit that has not passed it, and the session's verify gate
+  refuses the same for `gh pr create` and `gh pr merge`. Never `--no-verify`,
+  never skip a hook. Add no verification workflow, no PR check job and no
+  `schedule` trigger: a repo's Actions run deploys, migrations and releases.
 
 <the ticket's full description>
 ```

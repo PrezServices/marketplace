@@ -32,7 +32,9 @@ playbook and skills. pstack rails adds what a workspace needs around it:
   an open PR, and its Shipping playbook waits to be asked. `implement-task`
   asks: it tells pstack the run is fully autonomous and that done means
   proven on the last deploy stage, then runs `pstack-rails:ship-task`, which
-  gets the PR green, has an agent that did not write it verify it, merges
+  gets the PR green (verified locally by the repo's verify command, since
+  verification no longer runs in GitHub Actions), has an agent that did not
+  write it verify it, merges
   it, deploys each stage in order, QAs the acceptance criteria on each one,
   and fixes what QA finds under the same ticket. The stages and who merges
   are in the config's **Delivery** section. It pauses for what reaches a

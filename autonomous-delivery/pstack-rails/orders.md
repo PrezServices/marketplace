@@ -18,6 +18,12 @@ This workspace delivers through **pstack**, installed at `${PSTACK_ROOT}`.
   `pstack-rails:ship-task` gets it green, verified, merged, deployed and
   QA-ed on each stage, and you fix what QA finds. Pause only where that
   skill's "When you stop" table says.
+- Verification runs on this machine, before the push: the repo's verify
+  command (`make verify`, or what its `CLAUDE.md` names), enforced by its
+  `.githooks/pre-push` where it has one. Where a repo has dropped CI
+  verification, GitHub Actions runs only deploys, migrations and releases:
+  add no verification workflow, no PR check job and no `schedule` trigger,
+  and wait for no checks the PR does not have. Never `--no-verify`.
 - `/pstack:poteto-mode` reads the request and chooses its own playbook and
   skills.
 - Open a pstack skill by its `SKILL.md` under `${PSTACK_ROOT}/skills/`, and
