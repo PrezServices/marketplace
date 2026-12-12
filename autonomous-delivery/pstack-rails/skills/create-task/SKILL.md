@@ -120,7 +120,9 @@ than rediscovering it:
   index each one uses, how often it runs, what it touches.
 - **Decisions** made so far, with the reason for each.
 - **Do not touch**: paths, not concepts.
-- **Gates** the PR passes, as the repo's `CLAUDE.md` and CI name them.
+- **Gates** the PR passes, as the repo's `CLAUDE.md` and its verify command
+  name them (`make verify`, run locally and enforced by `.githooks/pre-push`).
+  Never a CI job: Actions runs deploys, migrations and releases only.
 
 Leave out what isn't known rather than guess; it's pstack's to work out.
 

@@ -69,14 +69,27 @@ on.
 Run pstack's Babysit playbook in `drive` mode on the ticket's PRs, lowest
 first. You are the owner its step 4 names, so a conflict is yours. Merge the
 base into the branch and push a new commit. A guard refuses force pushes, so
-never rebase a pushed branch. Done when the forge says each PR can merge.
+never rebase a pushed branch.
+
+Green is local. A repo that has dropped CI verification (its workflows only
+deploy, migrate or release) shows no verification checks on a PR, so there is
+nothing to wait for and no "CI blocked" comment to post. Instead, in the
+ticket's worktree, check out the PR head and run
+`sh .githooks/pre-push --verify` (or the repo's verify command). A failure is
+yours: fix it in a new commit and verify again. Pushes and merges of a head
+that has not passed are refused by the repo's hook and the session's verify
+gate: never bypass either. A repo that still runs verification in CI keeps
+those checks: wait for them too, as Babysit says.
+
+Done when the forge says each PR can merge and the PR head has passed the
+repo's verify command.
 
 ## 2. Verify, then merge
 
 Run pstack's Shipping playbook. The verdict on each PR comes from an agent
 that did not write the code. It runs the change the way a user would, with
 the repo's verify skill, and posts `PASS`, `PASS+NOTES` or `FAIL` on the PR.
-Green CI is not a verdict. In Claude Code the verifier is a fresh
+A passing verify command is not a verdict. In Claude Code the verifier is a fresh
 `pstack:poteto-agent` with `isolation: "worktree"` on the PR head. It stands
 in for the Cursor cloud agent the playbook names, and is not a step to skip.
 

@@ -71,7 +71,7 @@ Walk the six kinds. Each is a candidate for its own ticket, nothing more.
 
 | Kind | Example | Ticket `kind` |
 | --- | --- | --- |
-| Scaffold | repo, gates, CI, a deploy from empty | `scaffold` |
+| Scaffold | repo, local verify command and pre-push gate, a deploy from empty | `scaffold` |
 | Infrastructure | DNS, a queue, a bucket, credentials, a console app | `setup` when only a person can do it, else `scaffold` |
 | Database schema | tables several features read or write | `contracts`, only when the data shape is decided |
 | Abstractions | ports with in-memory fakes and contract tests, a tool registry, a UI shell | `contracts` |
@@ -96,7 +96,7 @@ owns its tables in its own timestamp-named migration.
 | `kind` | What it is | May block many tickets |
 | --- | --- | --- |
 | `setup` | Work only a person can do: a console, a credential, a decision | yes |
-| `scaffold` | Repo, gates, deploy path | yes |
+| `scaffold` | Repo, verify command and pre-push gate, deploy path | yes |
 | `contracts` | The seams: schema, ports with fakes, registry, shell, fixtures | yes |
 | `core` | Shared logic proven on its own | yes |
 | `spike` | A question answered by a prototype | yes |
@@ -114,6 +114,13 @@ owns its tables in its own timestamp-named migration.
   same wave never own the same path. A file many tickets would edit (a route
   table, a migration journal, a registry) is split to one file per ticket by
   the `contracts` ticket.
+- **A scaffold ticket sets up local verification, not CI.** Its Tech decisions
+  name the repo's verify command (suite, lint, typecheck and any formal or
+  mutation check) and `.githooks/pre-push` with `.githooks/install`, which
+  refuse a push of a commit that has not passed it. Its workflows only deploy,
+  migrate or release: no verification workflow, no PR check job, no
+  `schedule` trigger. Its acceptance criterion is behaviour: a commit that
+  fails the verify command cannot be pushed.
 - **A person's work is its own `setup` ticket**, never a step inside a build
   ticket. Only the tickets that need what it produces wait for it.
 - **The riskiest thing nobody has proven is a `spike`**. It waits for

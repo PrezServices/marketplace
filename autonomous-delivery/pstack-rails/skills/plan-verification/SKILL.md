@@ -151,6 +151,10 @@ State each rule as one plain sentence a person can judge without the tool:
   to Skipped with the reason. Do not drop it silently.
 - The PR's `## Verification` section has one bullet per planned method: what
   ran, what it found, and what it does not cover.
+- Every planned method runs locally before the push, through the repo's
+  verify command or the skill that drives it. None becomes a GitHub Actions
+  job. A method too heavy for the verify command runs by hand before the PR
+  and is recorded in the PR's Verification section, not moved to a workflow.
 
 Done when the plan is in the ticket and every method from step 2 is either
 planned or skipped with a reason.
