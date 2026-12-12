@@ -98,6 +98,25 @@ retry counts and test data belong in Functional requirements; the criterion
 tests the behaviour they produce. Mechanical gates (suite, lint, typecheck)
 go in Tech decisions.
 
+**Every criterion is provable within this ticket.** Each acceptance criterion
+MUST be verifiable within the ticket's own scope and owned paths, against what
+exists on `main` plus this ticket's diff, before the ticket can be Done.
+
+- **Foundational and layer tickets** (schema, migrations, a shared library,
+  a template, a storage module) never carry a production end-to-end criterion
+  that needs routes, sign-in, UI, or a downstream app that a later ticket
+  builds. On that ticket, each criterion says what is verified locally (unit
+  and integration tests, a local database, a TLA+ model or other proof) and,
+  when one applies, the read-only production check it can make (for example,
+  the migrated tables and seed rows are present after the deploy).
+- **The cross-layer production end-to-end check** goes on the later ticket
+  that ships the route, sign-in, UI, or integration that makes it drivable.
+  Name that ticket in this ticket's Non-goals when it is known.
+- **Check before finalizing.** For each criterion ask: "Can the session
+  implementing only this ticket pass every acceptance criterion in full
+  without touching out-of-scope paths or waiting on a future ticket?" If not,
+  split the criterion or move it to the ticket that can pass it.
+
 | Leaks the implementation | Behavioural |
 |---|---|
 | `POST /tips` with `amount: 0` returns 422 | A tip of zero is refused with a message saying so |
@@ -235,4 +254,6 @@ through `pstack-rails:implement-task`.
 - Work that wires parts together with no diagram
 - Gates in Acceptance criteria, or observable outcomes in Tech decisions
 - Acceptance criteria written as API or storage tests
+- An acceptance criterion this ticket cannot pass until a later ticket ships
+  its route, sign-in, UI, or app
 - Paths or line numbers written from memory
