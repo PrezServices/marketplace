@@ -231,6 +231,26 @@ On top of that skill's sections:
   nothing. It can start now."
 - **Tech decisions** names the paths the ticket owns, and **Do not touch**
   names the rest of the project's paths, as in step 4.
+- **Acceptance criteria stay inside the ticket.** Each acceptance criterion
+  MUST be verifiable within that ticket's own scope and owned paths, against
+  what exists on `main` plus that ticket's diff, before the ticket can be Done.
+  - **Foundational and layer tickets** (`scaffold`, `contracts` and `core`:
+    schema, migrations, a shared library, a template, a storage module) never
+    carry a production end-to-end criterion that needs routes, sign-in, UI, or
+    a downstream app that a later ticket builds. On that ticket, each
+    criterion says what is verified locally (unit and integration tests, a
+    local database, a TLA+ model or other proof) and, when one applies, the
+    read-only production check it can make (for example, the migrated tables
+    and seed rows are present after the deploy).
+  - **The cross-layer production end-to-end check** goes in the acceptance
+    criteria of the later `feature` or `integration` ticket that ships the
+    route, sign-in, UI, or integration that makes it drivable, never on the
+    foundational ticket. Name that ticket in the foundational ticket's
+    Non-goals when it is known.
+  - **Check before filing.** For each ticket ask: "Can the session
+    implementing only this ticket pass every acceptance criterion in full
+    without touching out-of-scope paths or waiting on a future ticket?" If
+    not, split the criterion or move it to the ticket that can pass it.
 - The ticket's own diagram (ASCII, by `create-task`'s rules) shows its part
   of the system and the seams it meets, and Context links the whiteboard.
 

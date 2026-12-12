@@ -48,7 +48,10 @@ section goes in Context.
 Then check the commitment as a builder would need it:
 
 - **Acceptance criteria** are behaviour a person can see and check, each one a
-  test. "It should be fast" or "it should work well" isn't one yet.
+  test. "It should be fast" or "it should work well" isn't one yet. Each one
+  is also provable within this ticket's own scope, by `create-task`'s rule: a
+  criterion that needs a route, sign-in, UI or app a later ticket builds is a
+  finding for the author, proposed to move to that later ticket.
 - **Goals** say what changes for whom.
 - **Gaps and contradictions**: a goal with no criterion that proves it, two
   criteria that can't both hold, an obvious case nobody mentioned (an empty
