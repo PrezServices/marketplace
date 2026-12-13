@@ -132,10 +132,20 @@ Implement <KEY>: <title>. The ticket below is the request.
   weaken the rule. When the work shows a trait the plan missed, add the
   method and update the plan. The PR's Verification section has one bullet
   per planned method: what ran, what it found, what it leaves out.
+- While editing, run only the tests that cover the files being changed, named
+  by file or by test (`vitest run path/to/file.test.ts`, `-t "<name>"`), plus
+  the typecheck of the changed package. No whole suite and no full gate in
+  the edit loop: not as a baseline, not to confirm a fix, not because the
+  suite is fast. A test runner called with no file is the whole suite. After
+  a failed gate, take the failing test's name from its output, fix it with
+  that test alone, and commit before the next full run. Subagents don't
+  receive the session orders: copy this bullet and the next one into every
+  builder and fixer brief.
 - Verification runs locally, before the push, never in GitHub Actions. Run
   the repo's verify command (`make verify`, or what its `CLAUDE.md` names)
-  on each commit you push; `sh .githooks/pre-push --verify` runs it and
-  records the commit as verified. The repo's `.githooks/pre-push` refuses a
+  once, on the finished commit to be pushed, and again only after a failure
+  that needed a fix; `sh .githooks/pre-push --verify` runs it and records the
+  commit as verified. The repo's `.githooks/pre-push` refuses a
   push of a commit that has not passed it, and the session's verify gate
   refuses the same for `gh pr create` and `gh pr merge`. Never `--no-verify`,
   never skip a hook. Add no verification workflow, no PR check job and no
