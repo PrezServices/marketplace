@@ -135,8 +135,12 @@ Implement <KEY>: <title>. The ticket below is the request.
 - While editing, run only the tests that cover the files being changed, named
   by file or by test (`vitest run path/to/file.test.ts`, `-t "<name>"`), plus
   the typecheck of the changed package. No whole suite and no full gate in
-  the edit loop. Subagents don't receive the session orders: copy this bullet
-  and the next one into every builder and fixer brief.
+  the edit loop: not as a baseline, not to confirm a fix, not because the
+  suite is fast. A test runner called with no file is the whole suite. After
+  a failed gate, take the failing test's name from its output, fix it with
+  that test alone, and commit before the next full run. Subagents don't
+  receive the session orders: copy this bullet and the next one into every
+  builder and fixer brief.
 - Verification runs locally, before the push, never in GitHub Actions. Run
   the repo's verify command (`make verify`, or what its `CLAUDE.md` names)
   once, on the finished commit to be pushed, and again only after a failure
