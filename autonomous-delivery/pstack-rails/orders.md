@@ -62,4 +62,8 @@ This workspace delivers through **pstack**, installed at `${PSTACK_ROOT}`.
   submodule folder, sweeping adds at the root, force pushes and pushes to
   `main`.
 - The project's own facts (tracker, repos, delivery stages, standing orders) are in
-  `.pstack-rails/config.md`. Read it before the first change of a session.
+  `.pstack-rails/config.md`, a long file. Before the first change of a session
+  read its **Standing orders** section, and the row of each repo you touch in
+  **Repos** (`grep '^| `<folder>`' .pstack-rails/config.md`). The skills read
+  **Tracker**, **Forge** and **Delivery** themselves when they need them, so
+  don't read the whole file.
