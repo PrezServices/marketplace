@@ -67,7 +67,11 @@ def expect(name, output, should_deny):
 
 # The Agent guard.
 AGENT_CASES = [
-    ("poteto-agent", {"subagent_type": "pstack:poteto-agent", "prompt": "x"}, SET_UP, False),
+    ("poteto-agent", {"subagent_type": "pstack:poteto-agent", "prompt": "x", "model": "sonnet", "effort": "xhigh"}, SET_UP, False),
+    ("poteto-agent without model or effort", {"subagent_type": "pstack:poteto-agent", "prompt": "x"}, SET_UP, True),
+    ("poteto-agent without effort", {"subagent_type": "pstack:poteto-agent", "prompt": "x", "model": "opus"}, SET_UP, True),
+    ("poteto-agent without model", {"subagent_type": "pstack:poteto-agent", "prompt": "x", "effort": "xhigh"}, SET_UP, True),
+    ("poteto-agent not set up", {"subagent_type": "pstack:poteto-agent", "prompt": "x"}, NOT_SET_UP, False),
     ("comment-sicko", {"subagent_type": "pstack:comment-sicko", "prompt": "x"}, SET_UP, False),
     ("Explore", {"subagent_type": "Explore", "prompt": "x"}, SET_UP, False),
     ("general-purpose", {"subagent_type": "general-purpose", "prompt": "x"}, SET_UP, True),
