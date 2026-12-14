@@ -92,6 +92,11 @@ the repo's verify skill, and posts `PASS`, `PASS+NOTES` or `FAIL` on the PR.
 A passing verify command is not a verdict. In Claude Code the verifier is a fresh
 `pstack:poteto-agent` with `isolation: "worktree"` on the PR head. It stands
 in for the Cursor cloud agent the playbook names, and is not a step to skip.
+Pass `model: "opus"` and `effort: "xhigh"` on that `Agent` call. End its
+brief with the map from `implement-task`'s request block: the files the PR
+changes, a file to compare with, the tests that cover it, and what you already
+learned. Tell it to read them in one parallel batch and not to explore beyond
+them unless something is missing.
 
 Before the merge, record the baseline for step 4 on the stage the merge will
 deploy to: the symptom or the absence the ticket changes, as numbers or a
@@ -179,7 +184,11 @@ A defect found at any step is yours, under the same ticket.
    rollback, or a revert PR through steps 1 to 3, and say what you rolled
    back.
 2. Run pstack's Bug fix playbook with the QA evidence as the report. The
-   reproduction lands before the fix.
+   reproduction lands before the fix. A `pstack:poteto-agent` writes it, on
+   the model and effort `.claude/rules/pstack-models.md` gives bug fixes,
+   passed on the `Agent` call, with `implement-task`'s map ending its brief:
+   the files to edit, one file to mirror, the tests to run, and what the QA
+   evidence already showed.
 3. Ship the fix through steps 1 to 5 again, from the lowest stage.
 4. After two failed rounds on the same criterion, stop repeating. Restore
    production to the last good revision, comment the evidence from both

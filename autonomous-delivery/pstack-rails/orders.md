@@ -31,6 +31,13 @@ This workspace delivers through **pstack**, installed at `${PSTACK_ROOT}`.
 - Subagents run as `pstack:poteto-agent`, or `pstack:comment-sicko` for the
   no-comments pass; a read-only look may use `Explore`. A hook refuses any
   other type, in the `Agent` tool and in `Workflow` scripts alike.
+- Every `pstack:poteto-agent` call passes `model` and `effort`, taken from the
+  role's line in `.claude/rules/pstack-models.md`; a hook refuses a call that
+  omits either. Code is written by those agents, spikes included, never by this
+  session. End each brief to a builder, fixer or reviewer with a map: the files
+  to edit, one existing file to mirror, the test files to run, and what you
+  already learned. Tell it to read the listed files in one parallel batch and
+  not to explore beyond them unless something is missing.
 - When pstack names a skill from `cursor-team-kit` (`/deslop`, `control-ui`,
   `control-cli`), it is `/pstack-rails:<name>` here.
 - Submodule folders follow origin, not the commit this workspace records, and

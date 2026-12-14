@@ -132,6 +132,23 @@ Implement <KEY>: <title>. The ticket below is the request.
   weaken the rule. When the work shows a trait the plan missed, add the
   method and update the plan. The PR's Verification section has one bullet
   per planned method: what ran, what it found, what it leaves out.
+- Write no code in the main session, spikes included. Hand every build, fix
+  and spike to a `pstack:poteto-agent` on the model and effort that
+  `.claude/rules/pstack-models.md` gives its role (features, fixes and
+  refactors: `sonnet` `xhigh`), and pass `model` and `effort` yourself on every
+  `Agent` call: the agent file's own model line is not the rule. The
+  independent verifier is a `pstack:poteto-agent` on `opus` `xhigh`.
+- End every brief to a builder, fixer or reviewer with a map, so the helper
+  doesn't explore again what you already know:
+  - **Edit:** the files to change (for a reviewer, the files the diff changes).
+  - **Mirror:** one existing file whose shape the change follows.
+  - **Run:** the test files that cover the change.
+  - **Known:** what you already learned: findings, decisions, dead ends.
+
+  Tell the helper to read every listed file in one parallel batch first, and
+  not to explore the repo beyond them unless something listed is missing.
+  Subagents don't receive the session orders: copy this bullet and the one
+  before it into every builder, fixer and reviewer brief.
 - While editing, run only the tests that cover the files being changed, named
   by file or by test (`vitest run path/to/file.test.ts`, `-t "<name>"`), plus
   the typecheck of the changed package. No whole suite and no full gate in
