@@ -125,19 +125,30 @@ Implement <KEY>: <title>. The ticket below is the request.
   open, go on through pstack-rails:ship-task: green, an independent verdict,
   merge, deploy and QA on each stage, and a fix for whatever QA finds. Pause
   only where that skill says a person is needed.
+- One independent review per PR, at ship time. No independent verifier or
+  reviewer runs before a PR is open and its head has passed the repo's verify
+  command. ship-task's verifier is that review; a builder's own checks are not
+  one, and a builder spawns no verifier.
+- When one PR of this ticket waits for another (the ticket's Slicing says
+  "waits for"), build it after that PR merges, on the merged code. Never build
+  against a stand-in, a copy or a mock of the code it waits for. PRs that wait
+  on nothing are built side by side.
 - Verify by the ticket's Verification plan (in Tech decisions). Run each
-  method it names, in the order it gives: a design method such as a TLA+
-  model before the first line of code, the rest before the PR. A
+  method it names, in the order it gives: a design method, when the plan
+  names one, before the first line of code, the rest before the PR. A
   counterexample or a surviving mutant is a finding: fix the code, never
   weaken the rule. When the work shows a trait the plan missed, add the
   method and update the plan. The PR's Verification section has one bullet
   per planned method: what ran, what it found, what it leaves out.
-- Write no code in the main session, spikes included. Hand every build, fix
+- The main session writes no code, spikes included. It hands each build, fix
   and spike to a `pstack:poteto-agent` on the model and effort that
   `.claude/rules/pstack-models.md` gives its role (features, fixes and
-  refactors: `sonnet` `xhigh`), and pass `model` and `effort` yourself on every
-  `Agent` call: the agent file's own model line is not the rule. The
-  independent verifier is a `pstack:poteto-agent` on `opus` `xhigh`.
+  refactors: `sonnet` `xhigh`), and passes `model` and `effort` itself on every
+  `Agent` call: the agent file's own model line is not the rule. Use one
+  builder per PR, or one for the whole ticket when it has one PR. A builder or
+  fixer writes its own code: it spawns no builder, fixer or other helper for
+  its slice. This overrides pstack's feature playbook where it says the owner
+  fans out internally.
 - End every brief to a builder, fixer or reviewer with a map, so the helper
   doesn't explore again what you already know:
   - **Edit:** the files to change (for a reviewer, the files the diff changes).
@@ -147,8 +158,10 @@ Implement <KEY>: <title>. The ticket below is the request.
 
   Tell the helper to read every listed file in one parallel batch first, and
   not to explore the repo beyond them unless something listed is missing.
-  Subagents don't receive the session orders: copy this bullet and the one
-  before it into every builder, fixer and reviewer brief.
+  Subagents don't receive the session orders: copy this bullet, and the
+  sentence that a builder or fixer writes its own code and spawns no helper,
+  into every builder, fixer and reviewer brief. Never copy the main session's
+  no-code rule into a brief.
 - While editing, run only the tests that cover the files being changed, named
   by file or by test (`vitest run path/to/file.test.ts`, `-t "<name>"`), plus
   the typecheck of the changed package. No whole suite and no full gate in
