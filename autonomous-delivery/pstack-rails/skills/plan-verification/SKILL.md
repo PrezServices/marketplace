@@ -60,8 +60,8 @@ a queue consumer, a cron, another service. Two tabs are two actors.
 
 | Method | Run it when | What it proves | Skip it when |
 | --- | --- | --- | --- |
-| **Drive the real surface** | Visible behavior. Always | The acceptance criteria hold on the running system | Never |
-| **Model the design (TLA+)** | Ordering, or States with more than one actor | No order of events breaks the rule, within the bounds of the model | One actor, every state change sits in one function a test can walk, and no step can stop after an outside side effect |
+| **Drive the real surface** | Visible behavior. Always | The acceptance criteria hold on the running system: one check per criterion, in the repo's existing harness or verify skill. It doesn't re-test what unit, property or decision-table tests already cover. | Never |
+| **Model the design (TLA+)** | Concurrent writers to the same state, a retry of a step after an outside side effect, or events from more than one actor whose order can interleave | No order of events breaks the rule, within the bounds of the model | None of those holds, even when the change adds a state machine or a parser: one writer at a time, no retry, and every state change sits in a path a test can walk. When the repo already has a model of the path the change reuses, extend that model with the new rule instead of writing a second one |
 | **Fault injection** | Ordering, where a flow can stop between an outside side effect and the write that records it | The real code recovers when it is stopped at each such point and run again: nothing sent twice, nothing lost | No outside side effect in the flow, or every write comes before the side effect it guards |
 | **Verify the code** | Costly logic, in a language with a verifier a developer here can install | The rule holds for every input, or every input up to a bound | No verifier runs on the language. Use property tests and say so |
 | **Decision table test** | Costly logic or States whose answer is fixed by a small table of cases: who may do what, or which action is allowed in which state | Every row of the table gets the answer the ticket states, with none left out | The rule has one input, or its inputs are too many to list |
@@ -75,9 +75,10 @@ a queue consumer, a cron, another service. Two tabs are two actors.
 
 Two orderings are fixed:
 
-- **A design method runs before the code.** The TLA+ model checks the design
-  the ticket describes. Write it and check it before the first line of
-  product code, because a design flaw found later costs the implementation.
+- **A design method runs before the code.** When the plan names a TLA+
+  model, it checks the design the ticket describes. Write it and check it
+  before the first line of product code, because a design flaw found later
+  costs the implementation.
 - **Mutation testing runs last**, on the changed files, after the tests it
   judges exist.
 

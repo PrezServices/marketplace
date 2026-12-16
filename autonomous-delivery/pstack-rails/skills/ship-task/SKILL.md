@@ -92,11 +92,13 @@ the repo's verify skill, and posts `PASS`, `PASS+NOTES` or `FAIL` on the PR.
 A passing verify command is not a verdict. In Claude Code the verifier is a fresh
 `pstack:poteto-agent` with `isolation: "worktree"` on the PR head. It stands
 in for the Cursor cloud agent the playbook names, and is not a step to skip.
-Pass `model: "opus"` and `effort: "xhigh"` on that `Agent` call. End its
-brief with the map from `implement-task`'s request block: the files the PR
-changes, a file to compare with, the tests that cover it, and what you already
-learned. Tell it to read them in one parallel batch and not to explore beyond
-them unless something is missing.
+It is the PR's one independent review. Run no other independent verifier on
+the PR before or beside it; a round after a fix runs this same verifier again
+on the new head. Pass `model: "opus"` and `effort: "xhigh"` on that `Agent`
+call. End its brief with the map from `implement-task`'s request block: the
+files the PR changes, a file to compare with, the tests that cover it, and
+what you already learned. Tell it to read them in one parallel batch and not
+to explore beyond them unless something is missing.
 
 Before the merge, record the baseline for step 4 on the stage the merge will
 deploy to: the symptom or the absence the ticket changes, as numbers or a
