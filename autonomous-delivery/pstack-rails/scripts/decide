@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""Usage: decide <unit> <decision> <evidence> <next> [--log PATH]
+Appends one row to the decision log: UTC time, the unit, what was decided or done, the
+evidence (a commit sha, the test command and its result) and the next step. A session
+reads the log first when it resumes, and never redoes a unit logged as done.
+
+The log is --log PATH, else the nearest decisions.tsv (or .pstack/decisions.tsv) found
+walking up from the current folder. With none, it says where to create one.
+Exit: 0 row written; 2 usage error or no log.
+"""
+import os, sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hooks"))
+from _decisions import append_row, find_log
+
+
+def main(argv):
+    log, rest, i = None, [], 0
+    while i < len(argv):
+        if argv[i] == "--log" and i + 1 < len(argv):
+            log = argv[i + 1]
+            i += 2
+        elif argv[i].startswith("--log="):
+            log = argv[i][len("--log="):]
+            i += 1
+        else:
+            rest.append(argv[i])
+            i += 1
+    if len(rest) != 4:
+        print("usage: decide <unit> <decision> <evidence> <next> [--log PATH]", file=sys.stderr)
+        return 2
+    if log is None:
+        log = find_log(os.getcwd())
+    if log is None:
+        print("decide: no decision log found. Create tickets/<branch>/decisions.tsv (a ticket checkout), or "
+              ".pstack/decisions.tsv in the repo with .pstack/ in .git/info/exclude, or pass --log PATH.", file=sys.stderr)
+        return 2
+    append_row(log, *rest)
+    print(f"logged {rest[0]} in {log}")
+    return 0
+
+
+sys.exit(main(sys.argv[1:]))

@@ -66,6 +66,22 @@ playbook and skills. pstack rails adds what a workspace needs around it:
   checked out elsewhere or a clone git was told not to make (exit 2), and
   clones one that is missing.
   Setup adds `ignore = all` to each submodule so `git status` stays quiet.
+- **A session can stop anywhere and be picked up.** Each ticket keeps a
+  decision log, `tickets/<branch>/decisions.tsv`, one row per finished unit
+  (`scripts/decide`). A session reads it first on resume and never redoes a
+  unit it logs as done. Work is pushed after each verified unit, with a draft
+  PR opened early. Gates enforce the habits that go wrong:
+  - the **premise gate** refuses a verify run after it failed twice on the
+    same tests, until a `premise` row says which shared assumption was tested;
+  - the **PR gate** refuses `gh pr ready` and `gh pr merge` (and a ready
+    `gh pr create`) on a PR whose body has no Verification section holding
+    command output;
+  - `scripts/review-verdict` keeps a review verdict across a rebase or a merge
+    of main, by patch-id, so one change is reviewed once;
+  - `scripts/contracts-match` sends a PR that touches a path in the repo's
+    `test-tiers.json` `contracts` list to the blast-radius review;
+  - `scripts/break-check` proves a new test can fail by breaking the behaviour
+    it covers, and flags a hollow one.
 - **Workspace guards**, the same as prez rails': submodule folders stay clean
   (work happens in `tickets/<branch>/<repo>/` worktrees), no sweeping
   `git add` at the root, no force push or push to `main`.
@@ -107,6 +123,10 @@ To remove it, or to switch delivery systems: `/pstack-rails:teardown`, then
 | --- | --- |
 | `orders.md` | What session start injects in a set-up workspace |
 | `hooks/` | Session start; the `Agent` and `Workflow` guards, with `workflow_scan.py`, which reads `agent()` calls without running the script; and the workspace guards (`no-*.py`) |
+| `hooks/premise-gate.py`, `hooks/test_premise_gate.py` | Counts verify-command failures per repo; refuses the run after two identical failures until a `premise` row is logged |
+| `hooks/pr-verification.py`, `hooks/test_pr_verification.py` | Refuses `gh pr create` (not `--draft`), `gh pr ready` and `gh pr merge` when the PR body has no Verification section with fenced output |
+| `hooks/_decisions.py`, `hooks/test_decisions.py` | The decision log: find, read and append rows |
+| `templates/pull_request.md` | The PR briefing: Why, What changed, Verification, Not verified, Decisions and open questions |
 | `skills/vet-project` | Decide whether a project is worth planning: questions by kind of work, premises, and a verdict of go, test first or drop. Optional, run by a person |
 | `skills/create-project` | Plan three or more tickets as a graph cut for parallel work, and file each through `create-task` |
 | `skills/create-task`, `skills/curate-task`, `skills/implement-task`, `skills/plan-verification`, `skills/ship-task` | File a ticket; take it to ready with pstack designing the how; pick it up and hand it to pstack; pick the verification methods the change needs; land, deploy and QA it on each stage |
@@ -118,6 +138,10 @@ To remove it, or to switch delivery systems: `/pstack-rails:teardown`, then
 | `scripts/test_sync.py` | Drives `scripts/sync` against throwaway repos |
 | `scripts/graph` | Reads a ticket plan as JSON; prints its waves, depth, width and critical path, and flags a plan that is a chain |
 | `scripts/test_graph.py` | Drives `scripts/graph`: one case per flag and error, and properties on generated graphs |
+| `scripts/decide` | Appends a row to the decision log |
+| `scripts/review-verdict`, `scripts/test_review_verdict.py` | Records a review verdict with the change's patch-id; `check` says whether it still stands |
+| `scripts/contracts-match`, `scripts/test_contracts_match.py` | Picks blast-radius or normal review from `test-tiers.json` `contracts` and the changed files |
+| `scripts/break-check`, `scripts/test_break_check.py` | Breaks the behaviour a test covers, runs it, restores the file; `caught` or `hollow` |
 | `scripts/port-cursor-plugin.py` | Copies the ported skills and checks them |
 | `templates/config.md` | What `setup` fills in |
 
@@ -146,10 +170,17 @@ bump `version` in `.claude-plugin/plugin.json`, and open a PR.
 ```sh
 python3 hooks/test_hooks.py
 python3 hooks/test_guards.py
+python3 hooks/test_decisions.py
+python3 hooks/test_premise_gate.py
+python3 hooks/test_pr_verification.py
 python3 scripts/test_sync.py
 python3 scripts/test_graph.py
+python3 scripts/test_review_verdict.py
+python3 scripts/test_contracts_match.py
+python3 scripts/test_break_check.py
 python3 scripts/port-cursor-plugin.py --check
 ```
 
 Add a case with every guard rule change, and a row to `test_sync.py` with every
-change to the sync.
+change to the sync. The other scripts and hooks have their own `test_*.py` next to
+them: add a case with every change.

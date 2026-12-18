@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Usage: review-verdict record <PASS|PASS+NOTES|FAIL> [--base origin/main] [--log PATH]
+       review-verdict check [--base origin/main] [--log PATH]
+Run inside the repo the review covers.
+
+record: logs the verdict with the patch-id of the branch's change, which is
+`git diff -U0 $(git merge-base <base> HEAD) HEAD | git patch-id --stable`, and the head sha.
+The diff has no context lines, so the patch-id is the same after a rebase onto a moved main,
+or a merge of main into the branch, even when main changed a line next to the branch's
+hunk, as long as the branch's own change is the same.
+
+check: compares the latest verdict for this repo with the branch's patch-id now.
+  verdict stands: <verdict> (patch-id <id>)    exit 0   the same change, verdict PASS or PASS+NOTES
+  review again: patch-id changed <old> -> <new>  exit 1   the change itself differs
+  review again: the verdict was FAIL ...       exit 1   same change, but it was a FAIL
+  no verdict logged for <repo>                 exit 2
+Exit 2 is also any error (no log, not a repo, an empty diff).
+
+The log is --log PATH, else the nearest decisions.tsv found walking up from here.
+"""
+import os, re, subprocess, sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hooks"))
+from _decisions import append_row, find_log, read_rows
+
+VERDICTS = ("PASS", "PASS+NOTES", "FAIL")
+
+
+def fail(message, code=2):
+    print(message, file=sys.stderr)
+    sys.exit(code)
+
+
+def git(*args, stdin=None):
+    done = subprocess.run(["git", *args], capture_output=True, text=True, input=stdin)
+    if done.returncode:
+        fail(f"review-verdict: git {' '.join(args)}: {done.stderr.strip()}")
+    return done.stdout.strip()
+
+
+def patch_id(base):
+    fork = git("merge-base", base, "HEAD")
+    diff = subprocess.run(["git", "diff", "-U0", fork, "HEAD"], capture_output=True, text=True)
+    if diff.returncode:
+        fail(f"review-verdict: git diff: {diff.stderr.strip()}")
+    if not diff.stdout.strip():
+        fail(f"review-verdict: HEAD has no change against {base}; there is nothing to review.")
+    out = git("patch-id", "--stable", stdin=diff.stdout)
+    return out.split()[0]
+
+
+def parse(argv):
+    base, log, rest, i = "origin/main", None, [], 0
+    while i < len(argv):
+        if argv[i] in ("--base", "--log") and i + 1 < len(argv):
+            if argv[i] == "--base":
+                base = argv[i + 1]
+            else:
+                log = argv[i + 1]
+            i += 2
+        else:
+            rest.append(argv[i])
+            i += 1
+    return base, log, rest
+
+
+def main(argv):
+    base, log, rest = parse(argv)
+    if not rest or rest[0] not in ("record", "check"):
+        fail("usage: review-verdict record <PASS|PASS+NOTES|FAIL> [--base B] [--log P] | check [--base B] [--log P]")
+    top = git("rev-parse", "--show-toplevel")
+    unit = "review:" + os.path.basename(top)
+    log = log or find_log(os.getcwd())
+    if rest[0] == "record":
+        if len(rest) != 2 or rest[1] not in VERDICTS:
+            fail("usage: review-verdict record <PASS|PASS+NOTES|FAIL> [--base B] [--log P]")
+        if not log:
+            fail("review-verdict: no decision log found. Create tickets/<branch>/decisions.tsv, or pass --log PATH.")
+        pid = patch_id(base)
+        head = git("rev-parse", "--short", "HEAD")
+        append_row(log, unit, rest[1], f"patch-id {pid} head {head}", "merge on PASS, else fix and review again" if rest[1] != "FAIL" else "fix, then review again")
+        print(f"recorded {rest[1]} for {unit} (patch-id {pid})")
+        return 0
+    if len(rest) != 1:
+        fail("usage: review-verdict check [--base B] [--log P]")
+    rows = [row for row in read_rows(log) if row["unit"] == unit] if log else []
+    if not rows:
+        print(f"no verdict logged for {unit}", file=sys.stderr)
+        return 2
+    last = rows[-1]
+    match = re.search(r"patch-id (\S+)", last["evidence"])
+    if not match:
+        fail(f"review-verdict: the latest {unit} row has no patch-id: {last['evidence']}")
+    old, new = match.group(1), patch_id(base)
+    if old != new:
+        print(f"review again: patch-id changed {old} -> {new}")
+        return 1
+    if last["decision"] not in ("PASS", "PASS+NOTES"):
+        print(f"review again: the verdict was {last['decision']} (patch-id {new}); fix it and review again")
+        return 1
+    print(f"verdict stands: {last['decision']} (patch-id {new})")
+    return 0
+
+
+sys.exit(main(sys.argv[1:]))

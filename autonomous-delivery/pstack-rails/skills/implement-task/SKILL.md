@@ -30,6 +30,23 @@ say so in one line, offer to take the request straight to
 the adapter it names in `${CLAUDE_PLUGIN_ROOT}/trackers/`. Every read,
 comment and transition below goes through that adapter.
 
+**Decision log and resume.** A session can end anywhere: a budget alarm, a
+crash, a compaction. The log is how the next one picks up. It is
+`tickets/<branch>/decisions.tsv` (columns: time, unit, decision, evidence,
+next). Where there is no ticket folder, it is `<repo>/.pstack/decisions.tsv`,
+with `.pstack/` added to `.git/info/exclude`.
+
+- On start or resume, read it first. Continue from the last row's next step.
+  Never redo a unit it logs as done. Re-check any claim you inherit from it
+  or from the ticket before you rely on it: a row says what a session believed
+  then, not what is true now.
+- Write one row per finished unit, after its tests pass and it is committed
+  and pushed: `"${CLAUDE_PLUGIN_ROOT}/scripts/decide" <unit> <decision> <evidence> <next>`.
+  Evidence is a commit sha, the test command and its result. Next is the step
+  a stranger would take.
+- The hooks read it too: the premise gate looks for a `premise` row, and
+  `scripts/review-verdict` and `scripts/break-check` write theirs.
+
 ## Input
 
 $ARGUMENTS: a ticket key, optionally the repo to start in.
@@ -180,6 +197,32 @@ Implement <KEY>: <title>. The ticket below is the request.
   refuses the same for `gh pr create` and `gh pr merge`. Never `--no-verify`,
   never skip a hook. Add no verification workflow, no PR check job and no
   `schedule` trigger: a repo's Actions run deploys, migrations and releases.
+- Push after each verified unit: commit, `git push`, then log the unit with
+  `"${CLAUDE_PLUGIN_ROOT}/scripts/decide"`. Open a draft PR early with
+  `gh pr create --draft`, so the work is visible and survives the session.
+  Never `--force`, never `--no-verify`.
+- Pause safely when a budget alarm fires, a blocker appears, or the verify
+  command fails twice the same way: commit what exists as a `wip:` commit,
+  push, and log a resume note row (what is done, what is half done, the next
+  step). Do not stop with work only on the disk.
+- No retry loops on the gate. The same verify failure twice means stop
+  rerunning: log it and attack the premise (see
+  `<pstack>/skills/principle-attack-the-premise/SKILL.md`). The session's
+  premise gate refuses the third run until a `premise` row is logged with
+  `"${CLAUDE_PLUGIN_ROOT}/scripts/decide" premise "<the shared assumption>" "<the check you ran and its result>" "<next step>"`.
+- Prove that a new behaviour test can fail. Write real-behaviour tests only,
+  at most 3 per PR, and run each through
+  `"${CLAUDE_PLUGIN_ROOT}/scripts/break-check" --unit <label> --file <source> --find <text> --replace <text> -- <the one test file's command>`.
+  It breaks the behaviour, runs only that test file, and restores the source.
+  `hollow` means the test passes without the behaviour: rewrite or drop it. At
+  most 3 tries per unit. Paste each `caught` output into the PR's Verification
+  section.
+- The PR description starts from `${CLAUDE_PLUGIN_ROOT}/templates/pull_request.md`.
+  Every claim cites its evidence, or is labelled `measured`, `inferred` or
+  `guess`. A check that could not run is written `inconclusive`, with the
+  reason, under Not verified; it is never a pass. The PR gate
+  (`hooks/pr-verification.py`) refuses a ready or merged PR whose Verification
+  section holds no output.
 
 <the ticket's full description>
 ```

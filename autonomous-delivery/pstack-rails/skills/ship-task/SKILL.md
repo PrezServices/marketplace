@@ -39,6 +39,14 @@ skill's merges and deploys. They are the request to land that Babysit step 9
 and Shipping wait for, and they cover the deploys entry of poteto-mode's
 Always-pause list. The rest of that list still pauses.
 
+**Decision log.** Read `tickets/<branch>/decisions.tsv` first when you start
+or resume (`implement-task`'s Decision log and resume part says how). Log one
+row per step you finish with `"${CLAUDE_PLUGIN_ROOT}/scripts/decide"`: the
+PR green, the verdict, the merge, each stage deployed, each stage's QA. Never
+redo a step the log shows done, and re-check any claim you inherit before you
+rely on it. To pause safely (a budget alarm, a blocker, the same gate failing
+twice), push what exists as a `wip:` commit and log a resume note row first.
+
 A status question ("is <KEY> live?", "where is <KEY>?") changes nothing. Read
 the PRs, the deploy runs and what each stage serves, and answer.
 
@@ -58,6 +66,8 @@ These need the person. Anything else is yours.
 | Delivery says `Merge: user` or `Deploy: user` | get to that step, say exactly what is ready, and end the turn. The person's merge or go, or "ship <KEY>", resumes from there |
 | A criterion cannot be driven safely on the last stage | step 5, the not-exercised row |
 | Two fix rounds failed on the same criterion | step 6 |
+| The verify command failed twice the same way | stop rerunning it. Log the failure, attack the premise (`<pstack>/skills/principle-attack-the-premise/SKILL.md`), and log a `premise` row |
+| The premise gate refused a verify run (`premise-gate: blocked.`) | do as its message says: test the shared premise, log it with `scripts/decide premise ...`, then rerun. A gate you cannot satisfy is a stop: tell the person |
 | The evidence says a goal or an acceptance criterion is wrong | `implement-task`'s Keep the tracker true section, the commitment row |
 | Access you lack and cannot get | comment what and who, transition to `blocked` |
 
@@ -76,7 +86,8 @@ deploy, migrate or release) shows no verification checks on a PR, so there is
 nothing to wait for and no "CI blocked" comment to post. Instead, in the
 ticket's worktree, check out the PR head and run
 `sh .githooks/pre-push --verify` (or the repo's verify command). A failure is
-yours: fix it in a new commit and verify again. Pushes and merges of a head
+yours: fix it in a new commit and verify again. The same failure twice is a
+stop, not a third try (see When you stop). Pushes and merges of a head
 that has not passed are refused by the repo's hook and the session's verify
 gate: never bypass either. A repo that still runs verification in CI keeps
 those checks: wait for them too, as Babysit says.
@@ -95,7 +106,16 @@ in for the Cursor cloud agent the playbook names, and is not a step to skip.
 It is the PR's one independent review. Run no other independent verifier on
 the PR before or beside it; a round after a fix runs this same verifier again
 on the new head. Pass `model: "opus"` and `effort: "xhigh"` on that `Agent`
-call. End its brief with the map from `implement-task`'s request block: the
+call.
+
+Pick the review with `"${CLAUDE_PLUGIN_ROOT}/scripts/contracts-match"`, run in
+the PR's checkout. It reads the repo's `test-tiers.json` `contracts` list and
+the files the PR changes. On `review: blast-radius` the verifier follows
+`<pstack>/skills/blast-radius/SKILL.md` (it is not model-invocable, so give the
+verifier its path) instead of the normal review: a replacement, not an extra
+one. On `review: normal`, including when the repo has no `contracts` list, it
+is the normal review. When something breaks outside a PR's files that the list
+missed, the fix adds that path to `contracts`. End its brief with the map from `implement-task`'s request block: the
 files the PR changes, a file to compare with, the tests that cover it, and
 what you already learned. Tell it to read them in one parallel batch and not
 to explore beyond them unless something is missing.
@@ -103,6 +123,22 @@ to explore beyond them unless something is missing.
 Before the merge, record the baseline for step 4 on the stage the merge will
 deploy to: the symptom or the absence the ticket changes, as numbers or a
 capture.
+
+After a verdict, record it:
+`"${CLAUDE_PLUGIN_ROOT}/scripts/review-verdict" record <PASS|PASS+NOTES|FAIL>`
+in the PR's checkout. Before the merge, check it:
+`"${CLAUDE_PLUGIN_ROOT}/scripts/review-verdict" check`. Exit 0 means the
+verdict stands: the branch's own change is the same after a rebase or a merge
+of main, so do not review again. Exit 1 means the change differs (or the
+verdict was `FAIL`): review again on the new head, at most one re-review. Exit
+2 means no verdict is logged: record it or review.
+
+The PR gate (`hooks/pr-verification.py`) refuses `gh pr ready` and
+`gh pr merge` on a PR whose body has no Verification section holding command
+output. Fill it from the builder's output, from the repo's verify run and from
+the verdict; a check that could not run goes under Not verified as
+`inconclusive`. Do not open a PR ready without it: `gh pr create --draft`
+first.
 
 Merge on a pass, the way the repo's history shows it merges. A `FAIL` goes to
 step 6. Read the PR back and confirm it reads merged.
@@ -211,6 +247,8 @@ The ticket you hold still finishes.
   `${CLAUDE_PLUGIN_ROOT}/skills/create-project/SKILL.md`. The reply names
   each ticket that can start now and each blocker that no longer holds.
 - Reply with the goal, what shipped, the evidence per stage, and anything a
-  person still owes.
+  person still owes. Every claim in it cites its evidence or is labelled
+  `measured`, `inferred` or `guess`; a check that could not run is
+  `inconclusive`, never a pass.
 
 Done when the last stage's QA comment says PASS and the ticket is `done`.
