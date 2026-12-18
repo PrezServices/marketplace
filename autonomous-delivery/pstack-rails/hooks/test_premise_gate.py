@@ -88,7 +88,7 @@ check("one failure allows the next run", w.blocked() is None, str(w.state()))
 
 # Two identical failures: the third run is blocked, with the ids and the way out.
 w.fail(A.replace("(12ms)", "(15ms)"))
-reason = w.blocked()
+reason = w.blocked() or ""
 check("two identical failures block", bool(reason) and reason.startswith("premise-gate: blocked."), str(reason))
 check("block names the first ids", "src/a.test.ts > parses > handles empty" in reason and "src/b.test.ts > reads" in reason, str(reason))
 check("block points at the principle and decide", "principle-attack-the-premise/SKILL.md" in reason and "scripts/decide premise" in reason, str(reason))
