@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Usage: contracts-match [--base origin/main]
+Run inside the repo. Picks the review a PR needs: reads `contracts` (a list of globs) from
+<repo top>/test-tiers.json and matches it against the files the branch changes,
+`git diff --name-only $(git merge-base <base> HEAD) HEAD`.
+
+Prints one of:
+  review: blast-radius                      then each matched file, with its glob
+  review: normal (no contract path touched)
+  review: normal (no contracts list in test-tiers.json)     no file, or no `contracts` in it
+Exit 0 for all three; 2 on an error (not a repo, unknown base, unreadable or malformed file).
+
+Globs are relative to the repo top: `*` matches within one folder, `**` across folders
+(`**/` also matches no folder), `?` one character; a glob ending in `/` covers the folder.
+"""
+import json, os, re, subprocess, sys
+
+
+def fail(message):
+    print(f"contracts-match: {message}", file=sys.stderr)
+    sys.exit(2)
+
+
+def glob_to_regex(glob):
+    if glob.endswith("/"):
+        glob += "**"
+    out, i = [], 0
+    while i < len(glob):
+        if glob.startswith("**/", i):
+            out.append("(?:.*/)?")
+            i += 3
+        elif glob.startswith("**", i):
+            out.append(".*")
+            i += 2
+        elif glob[i] == "*":
+            out.append("[^/]*")
+            i += 1
+        elif glob[i] == "?":
+            out.append("[^/]")
+            i += 1
+        else:
+            out.append(re.escape(glob[i]))
+            i += 1
+    return re.compile("".join(out) + r"\Z")
+
+
+def git(*args):
+    done = subprocess.run(["git", *args], capture_output=True, text=True)
+    if done.returncode:
+        fail(f"git {' '.join(args)}: {done.stderr.strip()}")
+    return done.stdout
+
+
+def main(argv):
+    base = "origin/main"
+    if argv[:1] == ["--base"] and len(argv) == 2:
+        base = argv[1]
+    elif argv:
+        fail("usage: contracts-match [--base origin/main]")
+    top = git("rev-parse", "--show-toplevel").strip()
+    try:
+        with open(os.path.join(top, "test-tiers.json"), encoding="utf-8") as handle:
+            tiers = json.load(handle)
+    except FileNotFoundError:
+        tiers = {}
+    except (OSError, ValueError) as error:
+        fail(f"test-tiers.json cannot be read: {error}")
+    contracts = tiers.get("contracts") if isinstance(tiers, dict) else None
+    if contracts is None:
+        print("review: normal (no contracts list in test-tiers.json)")
+        return 0
+    if not isinstance(contracts, list) or not all(isinstance(g, str) for g in contracts):
+        fail("`contracts` in test-tiers.json must be a list of glob strings")
+    fork = git("merge-base", base, "HEAD").strip()
+    files = [f for f in git("diff", "--name-only", "-z", fork, "HEAD").split("\0") if f]
+    patterns = [(glob, glob_to_regex(glob)) for glob in contracts]
+    matched = [(f, glob) for f in files for glob, regex in patterns if regex.match(f)]
+    seen, hits = set(), []
+    for f, glob in matched:
+        if f not in seen:
+            seen.add(f)
+            hits.append((f, glob))
+    if not hits:
+        print("review: normal (no contract path touched)")
+        return 0
+    print("review: blast-radius")
+    for f, glob in hits:
+        print(f"  {f}  (matches {glob})")
+    return 0
+
+
+sys.exit(main(sys.argv[1:]))
