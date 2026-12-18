@@ -22,6 +22,7 @@ OPERATORS = {";", "&&", "||", "|", "&", "(", ")", "\n"}
 ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
+HTML_COMMENT = re.compile(r"<!--.*?-->", re.S)
 HEREDOC = re.compile(r"\A\$\(\s*cat\s+<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n\s*\2\s*\)\s*\Z", re.S)
 BODY_FLAGS = ("--body", "-b")
 FILE_FLAGS = ("--body-file", "-F")
@@ -54,7 +55,9 @@ def segments_of(command):
 
 
 def verification_output(body):
-    """True when the body has a Verification section (## or ###) with a non-blank fenced code block."""
+    """True when the body has a Verification section (## or ###) with a non-blank fenced code block.
+    HTML comments are dropped first: the template's fill hints hold a fence that is not output."""
+    body = HTML_COMMENT.sub("", body)
     level, fence, block_has_text, found = None, None, False, False
     for line in body.splitlines():
         marker = FENCE.match(line)

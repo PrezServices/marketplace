@@ -92,6 +92,15 @@ reason = run(f"gh pr create --body {shq(NO_SECTION)}")
 expect("deny names the template and inconclusive", reason, True, "templates/pull_request.md")
 expect("deny says inconclusive", reason, True, "inconclusive")
 
+# The unfilled template is not verification output: its hint comment holds a fence.
+TEMPLATE = os.path.join(os.path.dirname(HERE), "templates", "pull_request.md")
+expect("unfilled template body-file is denied", run(f"gh pr create --title t --body-file {TEMPLATE}"), True, "pr-verification: blocked.")
+AFTER_COMMENT = (f"## Verification\n<!-- hint\n{FENCE}\nexample\n{FENCE}\n-->\n- `make verify`\n{FENCE}\n12 passed\n{FENCE}\n\n"
+                 "## Not verified\nnone\n")
+COMMENT_ONLY = f"## Verification\n<!-- {FENCE}\nx\n{FENCE} -->\n"
+expect("filled section after a comment passes", run(f"gh pr create --body {shq(AFTER_COMMENT)}"), False)
+expect("a fence inside a comment alone is denied", run(f"gh pr create --body {shq(COMMENT_ONLY)}"), True)
+
 # Drafts open without a Verification section.
 expect("draft create", run("gh pr create --draft --title t --body x"), False)
 expect("draft create -d", run("gh pr create -d --fill"), False)
