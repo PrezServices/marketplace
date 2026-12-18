@@ -92,6 +92,7 @@ reason = w.blocked() or ""
 check("two identical failures block", bool(reason) and reason.startswith("premise-gate: blocked."), str(reason))
 check("block names the first ids", "src/a.test.ts > parses > handles empty" in reason and "src/b.test.ts > reads" in reason, str(reason))
 check("block points at the principle and decide", "principle-attack-the-premise/SKILL.md" in reason and "scripts/decide premise" in reason, str(reason))
+check("block names the log the gate reads", f"--log {w.log}" in reason, str(reason))
 check("blocked_since recorded", bool((w.state() or {}).get("blocked_since")), str(w.state()))
 check("state keyed by repo top", (w.state() or {}).get("streak") == 2, str(w.state()))
 check("every verify form is gated", all(w.blocked(c) for c in (
@@ -140,8 +141,82 @@ check("failure after a pass counts from one", w.blocked() is None and (w.state()
 # PostToolUse with a non-zero exit code counts as a failure.
 w = World()
 w.fire("post", "make verify", response={"stdout": A, "stderr": "", "exit_code": 2})
-w.fire("post", "make verify", response={"stdout": A, "stderr": "", "interrupted": True})
+w.fire("post", "make verify", response={"stdout": A, "stderr": "", "exitCode": 1})
 check("non-zero post counts as failure", w.blocked() is not None, str(w.state()))
+
+# Quoted text and heredoc bodies are not commands: after two failures none of these is a verify run.
+w = World()
+w.fail(A)
+w.fail(A)
+HEREDOC_PR = "gh pr create --draft --title t --body \"$(cat <<'EOF'\n## Verification\n```\nmake verify\nok\n```\nEOF\n)\""
+check("quoted and heredoc text is not a verify run", all(w.blocked(c) is None for c in (
+    'git commit -m "fix; make verify passes now"', DECIDE + ' premise "p" "ran grep; make verify still fails" "next"',
+    "scripts/decide premise p c n", HEREDOC_PR, "cat <<EOF > notes.md\nmake verify\nEOF", 'echo "a && scripts/check"',
+    'grep "make verify" Makefile')), str(w.state()))
+check("a quoted segment is still blocked when real", w.blocked('git commit -m "x"; make verify') is not None
+      and w.blocked("make verify\nls") is not None and w.blocked("(make verify)") is not None)
+w.fire("post", HEREDOC_PR, response={"stdout": "https://github.com/x/y/pull/1", "stderr": "", "interrupted": False})
+check("a heredoc PR create does not reset the streak", (w.state() or {}).get("streak") == 2 and w.blocked() is not None, str(w.state()))
+check("an unbalanced quote lets the call through", w.blocked('echo "make verify') is None)
+
+# A run that hides the verify command's exit status is not a pass.
+w = World()
+PIPED = "make verify 2>&1 | tail -20"
+for _ in range(2):
+    w.fire("post", PIPED, response={"stdout": A, "stderr": "", "interrupted": False})
+check("two piped failing runs block the third", w.blocked(PIPED) is not None, str(w.state()))
+w.fire("post", PIPED, response={"stdout": "all 12 tests passed", "stderr": "", "interrupted": False})
+check("a piped run with no failing ids changes nothing", (w.state() or {}).get("streak") == 2, str(w.state()))
+for command in ("make verify || true", "make verify; echo done", "make verify | head", "make verify &"):
+    v = World()
+    v.fire("post", command, response={"stdout": A, "stderr": "", "interrupted": False})
+    v.fire("post", command, response={"stdout": A, "stderr": "", "interrupted": False})
+    check(f"masked run counts its failure: {command}", (v.state() or {}).get("streak") == 2, str(v.state()))
+v = World()
+v.fail(A)
+v.fail(A)
+v.fire("post", "make verify && echo ok", response={"stdout": "ok", "stderr": "", "interrupted": False})
+check("verify && more is a known pass", (v.state() or {}).get("streak") == 0, str(v.state()))
+v.fail(A)
+v.fail(A)
+v.fire("post", "make verify;", response={"stdout": "ok", "stderr": "", "interrupted": False})
+check("a trailing semicolon hides nothing", (v.state() or {}).get("streak") == 0, str(v.state()))
+v.fail(A)
+v.fail(A)
+v.fire("post", PIPED, response={"stdout": "ok", "stderr": "", "interrupted": False})
+check("a piped pass is not a reset", (v.state() or {}).get("streak") == 2, str(v.state()))
+v.fire("post", "make verify", response={"stdout": "ok", "stderr": ""})
+check("a plain post with no exit code still resets", (v.state() or {}).get("streak") == 0, str(v.state()))
+
+# A backgrounded run has no result yet: it changes nothing.
+w = World()
+w.fail(A)
+w.fire("post", "make verify", response={"backgroundTaskId": "b1", "stdout": "", "stderr": ""})
+w.fire("post", "make verify", response={"background_task_id": "b2", "stdout": "", "stderr": ""})
+check("a backgrounded post changes nothing", (w.state() or {}).get("streak") == 1, str(w.state()))
+w.fail(A)
+check("fail, backgrounded post, fail blocks", w.blocked() is not None, str(w.state()))
+
+# An interrupted run, as a failure or as a post, changes nothing.
+w = World()
+w.fail(A)
+w.fire("fail", "make verify", error="Exit code 1\n" + A, response={"interrupted": True})
+w.fire("fail", "make verify", error="Interrupted\n" + A)  # no flag: counts
+check("an unflagged failure counts", (w.state() or {}).get("streak") == 2, str(w.state()))
+before = w.state()
+w.fire("fail", "make verify", error="Interrupted\n" + A, response={"interrupted": True})
+w.fire("post", "make verify", response={"stdout": "", "stderr": "", "interrupted": True})
+event = {"tool_name": "Bash", "tool_input": {"command": "make verify"}, "cwd": w.repo, "error": A, "is_interrupt": True}
+subprocess.run([sys.executable, GATE, "fail"], input=json.dumps(event), capture_output=True, text=True, env={**ENV, "CLAUDE_PROJECT_DIR": w.ws})
+check("interrupted runs change nothing", w.state() == before, f"{before} -> {w.state()}")
+
+# With no log the block says where to create it, for a ticket checkout and for a plain repo.
+w = World()
+os.remove(w.log)
+w.fail(A)
+w.fail(A)
+reason = w.blocked() or ""
+check("no log: the block names where to create it", f"--log {w.log}" in reason and "does not exist yet" in reason, reason)
 
 # A command that is not a verify run is never blocked and never counted.
 w = World()

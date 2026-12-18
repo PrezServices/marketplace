@@ -112,6 +112,27 @@ verdict(w.repo, w.log, "record", "FAIL")
 code, out, err = verdict(w.repo, w.log, "check")
 check("a FAIL verdict needs a new review", code == 1 and "review again" in out and "FAIL" in out, f"{code} {out} {err}")
 
+# Main changes a line two lines from the branch's hunk (inside the diff's usual context): the
+# verdict still stands after a rebase and after a merge of main; a changed branch line still does not.
+a = World()
+git(a.seed, "pull", "-q", "origin", "main")
+commit(a.repo, "base.txt", "".join(f"line {i}\n" if i != 12 else "branch 12\n" for i in range(30)))
+verdict(a.repo, a.log, "record", "PASS")
+commit(a.seed, "base.txt", "".join(f"line {i}\n" if i != 10 else "main 10\n" for i in range(30)))
+git(a.seed, "push", "-q", "origin", "main")
+git(a.repo, "fetch", "-q", "origin")
+before = git(a.repo, "rev-parse", "HEAD")
+git(a.repo, "merge", "-q", "--no-edit", "origin/main")
+code, out, err = verdict(a.repo, a.log, "check")
+check("a nearby main change: merge keeps the verdict", code == 0 and "verdict stands" in out, f"{code} {out} {err}")
+git(a.repo, "reset", "-q", "--hard", before)
+git(a.repo, "rebase", "-q", "origin/main")
+code, out, err = verdict(a.repo, a.log, "check")
+check("a nearby main change: rebase keeps the verdict", code == 0 and "verdict stands" in out, f"{code} {out} {err}")
+commit(a.repo, "base.txt", "".join(f"line {i}\n" if i not in (10, 12) else ("main 10\n" if i == 10 else "BRANCH 12\n") for i in range(30)))
+code, out, err = verdict(a.repo, a.log, "check")
+check("a nearby main change: a changed branch line still needs review", code == 1 and "patch-id changed" in out, f"{code} {out} {err}")
+
 # Errors.
 code, out, err = verdict(w.repo, w.log, "record", "MAYBE")
 check("bad verdict exits 2", code == 2 and "usage" in err, f"{code} {err}")
