@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Usage: break-check --unit <label> --file <path> --find <text> --replace <text> [--log PATH] [--timeout SECONDS] -- <test command...>
+Proves a new test can fail. It breaks the behaviour the test covers (replaces one exact text
+in one file), runs the test command, and puts the file back byte for byte, always: after a
+pass, a failure, a timeout, a crash, Ctrl-C or a SIGTERM.
+
+  --find must occur exactly once in the file, or nothing is touched and the exit is 2.
+  The test fails with the behaviour broken:  `caught: ...` and the last 15 lines of output, exit 0.
+  The test still passes:                      `hollow: ...` exit 1. Rewrite the test or drop it.
+  Timeout (600 s by default, --timeout):      the run is killed, nothing is logged, exit 2.
+  A third `break-check:<label>` row already in the log: refused, exit 3. Three tries per label.
+Each caught or hollow result is logged as a row with unit `break-check:<label>`. The log is
+--log PATH, else the nearest decisions.tsv walking up from here; with none the exit is 2.
+Run it from the folder the test command expects. Exit 2 is also any usage error.
+"""
+import os, signal, subprocess, sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hooks"))
+from _decisions import append_row, find_log, read_rows
+
+MAX_TRIES = 3
+USAGE = ("usage: break-check --unit <label> --file <path> --find <text> --replace <text> "
+         "[--log PATH] [--timeout SECONDS] -- <test command...>")
+
+
+def fail(message, code=2):
+    print(f"break-check: {message}", file=sys.stderr)
+    sys.exit(code)
+
+
+def parse(argv):
+    if "--" not in argv:
+        fail(USAGE)
+    split = argv.index("--")
+    options, command = argv[:split], argv[split + 1:]
+    values, i = {}, 0
+    while i < len(options):
+        name = options[i]
+        if name in ("--unit", "--file", "--find", "--replace", "--log", "--timeout") and i + 1 < len(options):
+            values[name[2:]] = options[i + 1]
+            i += 2
+        else:
+            fail(USAGE)
+    if not command or any(key not in values for key in ("unit", "file", "find", "replace")) or not values["find"]:
+        fail(USAGE)
+    try:
+        values["timeout"] = float(values.get("timeout", 600))
+    except ValueError:
+        fail(USAGE)
+    return values, command
+
+
+def run_broken(path, original, broken, command, timeout, child):
+    """Writes the broken file, runs the command, and puts the original back whatever happens."""
+    try:
+        with open(path, "wb") as handle:
+            handle.write(broken)
+        child["process"] = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            out, _ = child["process"].communicate(timeout=timeout)
+            return child["process"].returncode, out.decode("utf-8", "replace"), False
+        except subprocess.TimeoutExpired:
+            kill(child["process"])
+            out, _ = child["process"].communicate()
+            return None, out.decode("utf-8", "replace"), True
+    finally:
+        restore(path, original)
+
+
+def kill(process):
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except (OSError, ProcessLookupError):
+        pass
+
+
+def restore(path, original):
+    with open(path, "wb") as handle:
+        handle.write(original)
+
+
+def main(argv):
+    values, command = parse(argv)
+    label, path = values["unit"], values["file"]
+    unit = f"break-check:{label}"
+    log = values.get("log") or find_log(os.getcwd())
+    if not log:
+        fail("no decision log found. Create tickets/<branch>/decisions.tsv or .pstack/decisions.tsv, or pass --log PATH.")
+    tries = sum(1 for row in read_rows(log) if row["unit"] == unit)
+    if tries >= MAX_TRIES:
+        fail(f"refused: the log already has {tries} {unit} rows. Three tries per unit is the limit: fix the test's design, "
+             "or drop the test and say so in the PR.", 3)
+    try:
+        with open(path, "rb") as handle:
+            original = handle.read()
+    except OSError as error:
+        fail(f"cannot read {path}: {error}")
+    find = values["find"].encode("utf-8")
+    count = original.count(find)
+    if count != 1:
+        fail(f"--find matches {count} times in {path}; it must match exactly once. {path} is untouched.")
+    broken = original.replace(find, values["replace"].encode("utf-8"), 1)
+
+    child = {}
+
+    def on_signal(number, _frame):
+        if child.get("process"):
+            kill(child["process"])
+        restore(path, original)
+        sys.exit(128 + number)
+
+    for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, on_signal)
+
+    code, output, timed_out = run_broken(path, original, broken, command, values["timeout"], child)
+    shown = " ".join(command)
+    change = f"{path}: {values['find'][:60]} -> {values['replace'][:60]}"
+    if timed_out:
+        fail(f"{shown} did not finish in {values['timeout']:g}s; it was killed and {path} is restored. Nothing is logged.")
+    if code:
+        tail = "\n".join(output.rstrip().splitlines()[-15:])
+        print(f"caught: {shown} failed with the behaviour broken")
+        print(tail)
+        append_row(log, unit, "caught", f"{shown} exit {code} with {change}", "keep this test")
+        return 0
+    print(f"hollow: {shown} still passes with the behaviour broken; rewrite or drop this test")
+    append_row(log, unit, "hollow", f"{shown} exit 0 with {change}", "rewrite the test or drop it")
+    return 1
+
+
+sys.exit(main(sys.argv[1:]))
