@@ -17,6 +17,7 @@ the change belongs to.
 
 - **Adapter:** `<linear | jira | github-issues | none>` (`${CLAUDE_PLUGIN_ROOT}/trackers/<adapter>.md`)
 - <the adapter's keys: Linear team key; Jira cloud id, project key, board id; GitHub issues repo and project number>
+- **Human QA label:** `<label name, or none>`
 
 With `none`, the workspace works without tickets: requests go straight to
 `/pstack:poteto-mode`, and the keys and status table below are removed.
