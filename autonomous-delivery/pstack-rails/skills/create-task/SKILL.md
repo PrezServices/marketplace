@@ -122,6 +122,44 @@ exists on `main` plus this ticket's diff, before the ticket can be Done.
 | `POST /tips` with `amount: 0` returns 422 | A tip of zero is refused with a message saying so |
 | A second `stop` within 3 s returns 409 | When someone taps stop twice, the session ends once and they are charged once |
 
+**A build ticket carries only checks a session can run.** Its acceptance
+criteria and QA cover only what a coding session can verify on its own: tests,
+scripts, test accounts the session holds a token for, dev deploys and
+read-only production checks. A check only a person can do never goes in the
+build ticket. It goes in the container's **human QA pass** ticket, which the
+owner clears in one sitting at the end of a wave. The build ticket closes on
+what was proven and names the pass ticket.
+
+| Needs | Human-only | A session can run it |
+| --- | --- | --- |
+| A test account a session holds a token or cookie for (`kf-*` style) | no | yes |
+| Tests, scripts, a local database, a dev deploy, read-only production checks | no | yes |
+| A sign-in that hits Google phone verification or any second factor on a person's device | yes | no |
+| A real host app with a connector (claude.ai, Cursor, ChatGPT) | yes | no |
+| A real phone, a real payment, a real card or bank | yes | no |
+| A step in an owner's console (Google Workspace admin, a registrar, a bank) | yes | no |
+| Anything not listed | ask: can a session run it today with what it holds? If not, human-only | |
+
+- **The pass ticket.** There is one per container, titled "<Project short
+  name>: human QA pass (<first name of the person who clears it>)", in
+  `backlog`, with the seven sections and the label from the **Tracker**
+  section's `Human QA label` line. Its acceptance criteria are the human-only
+  checks. Each one gives the exact prompt or step to type, the account to use,
+  and the expected line or screen, so the owner can paste it. Each names the
+  build ticket it belongs to.
+- **Find it first.** Before filing a human-only check, search the container's
+  tickets by that title. When it exists, add the check to it. When it is
+  missing, create it. Never make a second one. A ticket with no container
+  searches the team's open tickets by the same title.
+- **Keep the autonomous form.** When a build ticket's behaviour also has a
+  human-only check, the ticket keeps the form of that check a session can run
+  (for example, the verdict proven from data and tests) and names the pass
+  ticket in its Non-goals. Moving a check out never drops what a session can
+  still prove.
+- **No label configured.** When the Tracker section has no `Human QA label`
+  line, or it says `none`, say so in one line, file the pass ticket without a
+  label, and still keep the check out of the build ticket.
+
 **Functional requirements**: open with a **technical brief** of a handful of
 lines: the approach, the touchpoints (module, route, table, cache,
 queue), the data sources, and what is already known rather than guessed.
@@ -234,6 +272,10 @@ waits for a yes. Updating a ticket the user asked you to update never waits.
    work filed for later stays out. When unsure which, ask.
 5. **Assignee.** The human driving the session, resolved through the adapter.
    Never unassigned, never the agent.
+6. **Human-only checks.** No acceptance criterion needs a person's device,
+   account or console. Each one that does is in the container's human QA pass
+   ticket, found by its title first, and the build ticket names that ticket in
+   its Non-goals.
 
 A filed ticket is ready to build: "implement <KEY>" hands it to pstack
 through `pstack-rails:implement-task`.
@@ -256,4 +298,6 @@ through `pstack-rails:implement-task`.
 - Acceptance criteria written as API or storage tests
 - An acceptance criterion this ticket cannot pass until a later ticket ships
   its route, sign-in, UI, or app
+- A human-only check (a second-factor sign-in, a real host app, a real phone,
+  a console step) written as an acceptance criterion of a build ticket
 - Paths or line numbers written from memory

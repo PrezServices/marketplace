@@ -122,7 +122,24 @@ owns its tables in its own timestamp-named migration.
   `schedule` trigger. Its acceptance criterion is behaviour: a commit that
   fails the verify command cannot be pushed.
 - **A person's work is its own `setup` ticket**, never a step inside a build
-  ticket. Only the tickets that need what it produces wait for it.
+  ticket. Only the tickets that need what it produces wait for it. That is
+  work, not a check: a `setup` ticket such as provisioning a credential stays
+  its own ticket, whatever the rule below says.
+- **A build ticket carries only checks a session can run.** Its acceptance
+  criteria and QA cover only what a coding session can verify on its own.
+  Every check only a person can do goes in the project's one **human QA pass**
+  ticket, never in a build ticket. Sort each check with this table:
+
+| Needs | Human-only | A session can run it |
+| --- | --- | --- |
+| A test account a session holds a token or cookie for (`kf-*` style) | no | yes |
+| Tests, scripts, a local database, a dev deploy, read-only production checks | no | yes |
+| A sign-in that hits Google phone verification or any second factor on a person's device | yes | no |
+| A real host app with a connector (claude.ai, Cursor, ChatGPT) | yes | no |
+| A real phone, a real payment, a real card or bank | yes | no |
+| A step in an owner's console (Google Workspace admin, a registrar, a bank) | yes | no |
+| Anything not listed | ask: can a session run it today with what it holds? If not, human-only | |
+
 - **The riskiest thing nobody has proven is a `spike`**. It waits for
   nothing but a `setup` ticket whose credential it cannot run without.
 - **Titles say what the ticket delivers.** "Name 1, Name 2, Name 3" is a
@@ -178,12 +195,15 @@ a `feature` as a foundation.
 ## 7. Plan the person's time
 
 List every step only the user can do: each `setup` ticket, each decision, and
-the stage QA at the end of each ticket. A `setup` ticket waits only on
+the human QA pass at the end of each wave. A `setup` ticket waits only on
 another `setup` ticket, so the person's work starts today.
 
-A wave of five tickets ends in five QA runs. Ask the user how many they take
-at once when the largest wave is more than three, split the wave into batches
-of that size, and say so in the plan.
+QA is one human QA pass per wave, cleared in one sitting at the end of the
+wave, never one QA run per ticket. Every human-only check of the wave's
+tickets (step 4) is already in the project's pass ticket, so a wave of five
+tickets ends in one sitting, not five. When a wave's checks are more than the
+user takes in one sitting, ask how many they take, split the checks into
+batches of that size, and say so in the plan.
 
 Tickets in wave 3 or later that depend on a `spike` are filed as **stubs**:
 Problem statement, Context, Goals, Non-goals and Acceptance criteria, with
@@ -251,6 +271,17 @@ On top of that skill's sections:
     implementing only this ticket pass every acceptance criterion in full
     without touching out-of-scope paths or waiting on a future ticket?" If
     not, split the criterion or move it to the ticket that can pass it.
+- **Human-only checks go to the pass ticket.** No ticket's acceptance
+  criteria carry a human-only check (the table in step 4). Each build ticket
+  keeps the autonomous form of that check and names the pass ticket in its
+  Non-goals. The project has one pass ticket, described by `create-task`
+  ("The pass ticket"): search the container by its title first and add the
+  checks to it, or create it when missing, with the config's `Human QA label`.
+  File it after the build tickets, and update it in a re-plan when a ticket's
+  checks change. Its acceptance criteria give, for each check, the exact
+  prompt or step to type, the account and the expected line or screen. With no
+  `Human QA label` in the config (missing or `none`), say so in one line and
+  file it without a label.
 - The ticket's own diagram (ASCII, by `create-task`'s rules) shows its part
   of the system and the seams it meets, and Context links the whiteboard.
 
