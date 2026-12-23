@@ -97,6 +97,10 @@ repo's verify command.
 
 ## 2. Verify, then merge
 
+A PR that changes a verify gate, git hooks, CI or build/cache config gets no
+review until its Verification shows the three refusals of `implement-task`'s
+self-check; else back to the builder. A fix to those files repeats the checks.
+
 Run pstack's Shipping playbook. The verdict on each PR comes from an agent
 that did not write the code. It runs the change the way a user would, with
 the repo's verify skill, and posts `PASS`, `PASS+NOTES` or `FAIL` on the PR.

@@ -197,6 +197,18 @@ Implement <KEY>: <title>. The ticket below is the request.
   refuses the same for `gh pr create` and `gh pr merge`. Never `--no-verify`,
   never skip a hook. Add no verification workflow, no PR check job and no
   `schedule` trigger: a repo's Actions run deploys, migrations and releases.
+- When the PR changes a verify gate, git hooks, CI or build/cache config, the
+  builder attacks its own work before requesting review, on the finished
+  commit, in a scratch clone with the hooks installed. The gate must refuse:
+  (a) after a passing verify, a committed break in one package that another
+  package's tasks read, verified again with the cache warm; (b) a new file
+  the code needs, on disk but left out of the commit; (c) a real `git push` of
+  a broken commit to a local bare remote (`git init --bare`), which must
+  still lack the commit afterwards; never push it to the real remote. One
+  that gets through is a finding: fix the gate, never the check, and run all
+  three again. Paste the three refusals into the PR's Verification section.
+  Subagents don't receive the session orders: copy this bullet into every
+  builder and fixer brief.
 - Push after each verified unit: commit, `git push`, then log the unit with
   `"${CLAUDE_PLUGIN_ROOT}/scripts/decide"`. Open a draft PR early with
   `gh pr create --draft`, so the work is visible and survives the session.
