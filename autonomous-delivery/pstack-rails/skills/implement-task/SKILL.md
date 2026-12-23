@@ -202,13 +202,17 @@ Implement <KEY>: <title>. The ticket below is the request.
   the hooks installed. The gate must refuse: (a) after a passing verify, a
   committed break in one package that another's tasks read, re-verified with
   a warm cache; (b) a new file the code needs, left uncommitted; (c) a real
-  `git push` of a broken commit to a local bare remote (`git init --bare`,
-  never the real one), which must still lack it. Only a refusal by the repo's
-  own gate counts, shown by its output; a session hook that stops the command
-  before git runs proves nothing. A break that gets through is a finding: fix
-  the gate, never the check, and rerun all three. Paste the refusals into the
-  PR's Verification section. Subagents don't receive the session orders: copy
-  this bullet into every builder and fixer brief.
+  `git push` of a broken commit from a temporary clone to a local bare remote
+  (`git init --bare`, never the real one), which must still lack it. Write (c)
+  as a committed test of the gate, so the reviewer can repeat it. Only a
+  refusal by the repo's own gate counts, shown by its output. A check with
+  nothing to act on here (no gate, or one package for (a)) or stopped by a
+  session hook is `inconclusive`, with the reason, under Not verified. It is
+  never a refusal, and the builder never works around the hook. A break that
+  gets through is a finding: fix the gate, never the check, and rerun all
+  three. Paste the refusals into the PR's Verification section. Subagents
+  don't receive the session orders: copy this bullet into every builder and
+  fixer brief.
 - Push after each verified unit: commit, `git push`, then log the unit with
   `"${CLAUDE_PLUGIN_ROOT}/scripts/decide"`. Open a draft PR early with
   `gh pr create --draft`, so the work is visible and survives the session.
