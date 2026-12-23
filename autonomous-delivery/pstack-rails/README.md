@@ -47,6 +47,8 @@ playbook and skills. pstack rails adds what a workspace needs around it:
   contract), and writes a plan into the ticket: the methods to run, the rule
   each one checks, and every method skipped with its reason. A TLA+ model of
   a design runs before the code. The PR reports against the plan.
+  A PR that changes a verify gate, git hooks, CI or build/cache config also
+  shows, before review, that the gate refused three broken states.
 - **Curation.** `/pstack-rails:curate-task <KEY>`, run by a person (Claude
   doesn't start it on its own), takes a ticket anyone wrote,
   often someone non-technical, to ready: it keeps the author's goals and
