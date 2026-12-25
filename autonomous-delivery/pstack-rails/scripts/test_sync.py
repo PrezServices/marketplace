@@ -135,6 +135,11 @@ Row = namedtuple("Row", "name repos setup args exit out err folders extra",
                  defaults=([], None, [], 0, lambda w: [], lambda w: [], {}, None))
 
 
+def anything(w):
+    """For git's own wording: the row's folders carry the check."""
+    return None
+
+
 def moved_on(w):
     w.advance("alpha")
 
@@ -218,18 +223,97 @@ def each_moved_on(w):
         w.advance(name)
 
 
-def beta_unreachable(w):
-    each_moved_on(w)
-    shutil.rmtree(w.origin("beta"))
-    w.extra["fetch"] = run_git("fetch", "--quiet", "origin", cwd=w.folder("beta"))
-    if w.extra["fetch"].returncode in (0, 2):
-        raise RuntimeError("the fetch from the removed origin did not fail")
+def unreachable(*names, cloned=True):
+    def setup(w):
+        each_moved_on(w)
+        for name in names:
+            shutil.rmtree(w.origin(name))
+        if not cloned:
+            w.clone_workspace()
+    return setup
 
 
-def beta_unreachable_and_not_cloned(w):
+def beta_unreachable_with_a_local_change(w):
+    unreachable("beta")(w)
+    w.edit("beta")
+
+
+def beta_unreachable_with_files_and_no_clone(w):
+    unreachable("beta", cloned=False)(w)
+    write(w.folder("beta"), "notes", "mine\n")
+
+
+def beta_back_after_a_failed_clone(w):
+    """The first run could not clone beta. Its origin answers again before the second."""
     each_moved_on(w)
-    shutil.rmtree(w.origin("beta"))
     w.clone_workspace()
+    away = w.origin("beta") + ".away"
+    os.rename(w.origin("beta"), away)
+    if w.run([]).returncode != 2:
+        raise RuntimeError(f"the first run exited {w.result.returncode}: {w.result.stderr}")
+    os.rename(away, w.origin("beta"))
+
+
+def recorded_commit_gone_from_origin(w):
+    """git clones alpha, then fails to check out the commit the workspace records."""
+    w.advance("alpha")
+    commit(w.folder("alpha"), "local", "never pushed\n")
+    git("commit", "-q", "-am", "record it", cwd=w.root)
+    w.clone_workspace()
+
+
+def recorded_commit_gone_and_an_earlier_failed_checkout(w):
+    recorded_commit_gone_from_origin(w)
+    if not run_git("submodule", "update", "--init", "alpha", cwd=w.root).returncode:
+        raise RuntimeError("the checkout of the missing commit did not fail")
+
+
+def git_dir(w, path):
+    return git("rev-parse", "--absolute-git-dir", cwd=w.folder(path))
+
+
+def no_checkout_and_a_stale_lock(w):
+    recorded_commit_gone_and_an_earlier_failed_checkout(w)
+    w.advance("beta")
+    write(git_dir(w, "alpha"), "index.lock", "")
+
+
+def local_change_and_no_index(w):
+    local_change(w)
+    os.remove(os.path.join(git_dir(w, "alpha"), "index"))
+
+
+def staged_change_in_an_emptied_folder(w):
+    local_change(w)
+    git("add", "README", cwd=w.folder("alpha"))
+    os.remove(os.path.join(w.folder("alpha"), "README"))
+
+
+def every_folder_empty_and_no_upstream(w):
+    """An Anthropic cloud project thread: a fresh clone on a branch of its own, only landing reachable."""
+    unreachable("alpha", "beta", cloned=False)(w)
+    git("switch", "-q", "-c", "claude/project-thread", cwd=w.root)
+
+
+def workspace_behind(w):
+    """The workspace's upstream is one commit ahead, and that commit makes alpha follow development."""
+    w.advance("alpha", "development")
+    origin = w.root
+    w.clone_workspace()
+    git("config", "-f", ".gitmodules", "submodule.alpha.branch", "development", cwd=origin)
+    git("commit", "-q", "-am", "alpha follows development", cwd=origin)
+    w.extra["ahead"] = git("rev-parse", "HEAD", cwd=origin)
+
+
+def workspace_diverged(w):
+    workspace_behind(w)
+    w.extra["root"] = commit(w.root, "local", "mine\n")
+
+
+def workspace_detached(w):
+    workspace_behind(w)
+    w.extra["root"] = git("rev-parse", "HEAD", cwd=w.root)
+    git("switch", "-q", "--detach", cwd=w.root)
 
 
 def beta_never_cloned_update_none(where):
@@ -297,8 +381,21 @@ def problems_in_tracking(w):
     return []
 
 
-def problems_in_not_cloned(w):
-    return ["gamma was cloned after the sync stopped at beta"] if w.cloned("gamma") else []
+def problems_in_beta_local_change(w):
+    return [] if read(w.folder("beta"), "README") == "edited\n" else ["the local change was touched"]
+
+
+def problems_in_beta_notes(w):
+    return [] if os.listdir(w.folder("beta")) == ["notes"] else ["beta's files were touched"]
+
+
+def problems_in_staged_change(w):
+    staged = run_git("show", ":README", cwd=w.folder("alpha")).stdout
+    return [] if staged == "edited\n" else ["the staged change was lost"]
+
+
+def problems_in_pulled(w):
+    return [] if "Fast-forward" in w.result.stdout else ["git's own pull output is missing"]
 
 
 def problems_in_beta_not_cloned(w):
@@ -339,6 +436,16 @@ CASES = [
     Row("a detached HEAD at the commit the workspace records syncs even when no branch holds it",
         repos=[{"name": "alpha"}], setup=detached_at_a_recorded_commit_on_no_branch,
         out=lambda w: [w.line("alpha")], folders={"alpha": ("main", tip("alpha"))}),
+    Row("every repo behind origin syncs, with nothing on stderr",
+        repos=[{"name": "alpha"}, {"name": "beta"}, {"name": "gamma"}], setup=each_moved_on,
+        out=lambda w: [w.line("alpha"), w.line("beta"), w.line("gamma")],
+        folders={name: ("main", tip(name)) for name in ("alpha", "beta", "gamma")}),
+    Row("a clone whose recorded commit is gone from origin still syncs to the branch", repos=[{"name": "alpha"}],
+        setup=recorded_commit_gone_from_origin, out=lambda w: [w.line("alpha")], err=anything,
+        folders={"alpha": ("main", tip("alpha"))}),
+    Row("a clone an earlier run left without a checkout syncs", repos=[{"name": "alpha"}],
+        setup=recorded_commit_gone_and_an_earlier_failed_checkout, out=lambda w: [w.line("alpha")],
+        folders={"alpha": ("main", tip("alpha"))}),
     Row("a workspace with no submodules has nothing to sync"),
     Row("--branch prints the configured branch of a submodule whose name differs from its path, and syncs nothing",
         repos=[{"name": "gamma-lib", "path": "libs/gamma", "branch": "development"}], setup=gamma_development_moved_on,
@@ -346,10 +453,39 @@ CASES = [
         folders={"libs/gamma": ("main", recorded("libs/gamma"))}, extra=problems_in_branch_only),
     Row("--branch prints main when no branch is configured, for a name written with a trailing slash",
         repos=[{"name": "alpha"}], args=["--branch", "alpha/"], out=lambda w: ["main"]),
+    # --pull: the workspace repo first. Whatever becomes of the pull, the sync and its exit stay the same.
+    Row("--pull fast-forwards the workspace, then syncs by the .gitmodules it brought", repos=[{"name": "alpha"}],
+        setup=workspace_behind, args=["--pull"], out=anything, err=anything, extra=problems_in_pulled,
+        folders={".": ("main", lambda w: w.extra["ahead"]), "alpha": ("development", tip("alpha", "development"))}),
+    Row("--pull on a branch with no upstream is a notice", repos=[{"name": "alpha"}], setup=moved_on, args=["--pull"],
+        out=lambda w: [w.line("alpha")], err=lambda w: ["workspace: main has no upstream, not pulled"],
+        folders={"alpha": ("main", tip("alpha"))}),
+    Row("--pull on a detached HEAD is a notice", repos=[{"name": "alpha"}], setup=workspace_detached, args=["--pull"],
+        out=lambda w: [w.line("alpha")], err=lambda w: ["workspace: on no branch, not pulled"],
+        folders={".": (None, lambda w: w.extra["root"])}),
+    Row("--pull that fails is reported and the sync still runs", repos=[{"name": "alpha"}], setup=workspace_diverged,
+        args=["--pull"], out=lambda w: [w.line("alpha")], err=lambda w: ["workspace: could not pull main, left as is"],
+        folders={".": ("main", lambda w: w.extra["root"])}),
+    Row("a cloud thread: no upstream, and only one submodule within reach",
+        repos=[{"name": "alpha"}, {"name": "beta"}, {"name": "landing"}], setup=every_folder_empty_and_no_upstream,
+        args=["--pull"], exit=2, out=lambda w: [w.line("landing")],
+        err=lambda w: ["workspace: claude/project-thread has no upstream, not pulled",
+                       "alpha: could not clone, skipped", "beta: could not clone, skipped"],
+        folders={"landing": ("main", tip("landing"))}),
     # Skipped: exit 2, the line on stderr.
     Row("local changes are skipped and left alone", repos=[{"name": "alpha"}], setup=local_change, exit=2,
         err=lambda w: ["alpha: has local changes, skipped"], folders={"alpha": ("main", recorded("alpha"))},
         extra=problems_in_local_change),
+    Row("local changes in a clone with no index are left alone", repos=[{"name": "alpha"}],
+        setup=local_change_and_no_index, exit=2, err=lambda w: ["alpha: has local changes, skipped"],
+        folders={"alpha": ("main", recorded("alpha"))}, extra=problems_in_local_change),
+    Row("a staged change in a folder with no files is left alone", repos=[{"name": "alpha"}],
+        setup=staged_change_in_an_emptied_folder, exit=2, err=lambda w: ["alpha: has local changes, skipped"],
+        folders={"alpha": ("main", recorded("alpha"))}, extra=problems_in_staged_change),
+    Row("a clone that still cannot be checked out is skipped, and the later ones still sync",
+        repos=[{"name": "alpha"}, {"name": "beta"}], setup=no_checkout_and_a_stale_lock, exit=2,
+        out=lambda w: [w.line("beta")], err=lambda w: ["alpha: has local changes, skipped"],
+        folders={"beta": ("main", tip("beta"))}),
     Row("a detached HEAD holding commits on no branch is skipped and left alone", repos=[{"name": "alpha"}],
         setup=detached_with_a_commit_on_no_branch, exit=2,
         err=lambda w: ["alpha: has commits on no branch, skipped"], folders={"alpha": (None, lambda w: w.extra["local"])}),
@@ -383,7 +519,34 @@ CASES = [
         repos=[{"name": "alpha"}, {"name": "beta"}], setup=beta_has_a_git_folder_that_is_no_repo, exit=2,
         out=lambda w: [w.line("alpha")], err=lambda w: ["beta: not cloned, skipped"],
         folders={"alpha": ("main", tip("alpha")), ".": ("feature", lambda w: w.extra["root"])}),
-    # Hard failures: exit 1 for a name that is not a submodule, git's own code for a git error.
+    Row("a folder that cannot be cloned is skipped, and the later ones are still cloned",
+        repos=[{"name": "alpha"}, {"name": "beta"}, {"name": "gamma"}], setup=unreachable("beta", cloned=False), exit=2,
+        out=lambda w: [w.line("alpha"), w.line("gamma")], err=lambda w: ["beta: could not clone, skipped"],
+        folders={"alpha": ("main", tip("alpha")), "gamma": ("main", tip("gamma"))}, extra=problems_in_beta_not_cloned),
+    Row("the same when it is the first, and more than one",
+        repos=[{"name": "alpha"}, {"name": "beta"}, {"name": "gamma"}], setup=unreachable("alpha", "beta", cloned=False), exit=2,
+        out=lambda w: [w.line("gamma")],
+        err=lambda w: ["alpha: could not clone, skipped", "beta: could not clone, skipped"],
+        folders={"gamma": ("main", tip("gamma"))}, extra=problems_in_beta_not_cloned),
+    Row("a repo named on its own that cannot be cloned is a skip too",
+        repos=[{"name": "alpha"}, {"name": "beta"}], setup=unreachable("beta", cloned=False), args=["beta"], exit=2,
+        err=lambda w: ["beta: could not clone, skipped"], extra=problems_in_beta_not_cloned),
+    Row("a folder that could not be cloned is cloned by a later run, once its origin answers",
+        repos=[{"name": "alpha"}, {"name": "beta"}, {"name": "gamma"}], setup=beta_back_after_a_failed_clone,
+        out=lambda w: [w.line("alpha"), w.line("beta"), w.line("gamma")], folders={"beta": ("main", tip("beta"))}),
+    Row("files in a folder that cannot be cloned are left alone",
+        repos=[{"name": "alpha"}, {"name": "beta"}, {"name": "gamma"}], setup=beta_unreachable_with_files_and_no_clone, exit=2,
+        out=lambda w: [w.line("alpha"), w.line("gamma")], err=lambda w: ["beta: could not clone, skipped"],
+        extra=problems_in_beta_notes),
+    Row("a cloned folder that cannot be fetched is skipped where it is, and the later ones still sync",
+        repos=[{"name": "alpha"}, {"name": "beta"}, {"name": "gamma"}], setup=unreachable("beta"), exit=2,
+        out=lambda w: [w.line("alpha"), w.line("gamma")], err=lambda w: ["beta: could not fetch, skipped"],
+        folders={"alpha": ("main", tip("alpha")), "beta": ("main", recorded("beta")), "gamma": ("main", tip("gamma"))}),
+    Row("a local change in a folder that cannot be fetched is left alone",
+        repos=[{"name": "alpha"}, {"name": "beta"}, {"name": "gamma"}], setup=beta_unreachable_with_a_local_change, exit=2,
+        out=lambda w: [w.line("alpha"), w.line("gamma")], err=lambda w: ["beta: could not fetch, skipped"],
+        folders={"beta": ("main", recorded("beta"))}, extra=problems_in_beta_local_change),
+    # Hard failures: exit 1.
     Row("an unknown name exits 1 before touching anything", repos=[{"name": "alpha"}], setup=unknown_name,
         args=["alpha", "nosuch"], exit=1, err=lambda w: ["error: 'nosuch' is not a submodule of this workspace"],
         folders={"alpha": (None, recorded("alpha"))}, extra=problems_in_unknown_name),
@@ -391,17 +554,9 @@ CASES = [
         err=lambda w: ["error: 'nosuch' is not a submodule of this workspace"]),
     Row("--branch takes exactly one repo", repos=[{"name": "alpha"}, {"name": "beta"}],
         args=["--branch", "alpha", "beta"], exit=1, err=lambda w: ["usage: sync --branch <repo>"]),
-    Row("an unreachable origin is a hard failure that stops at that repo",
-        repos=[{"name": "alpha"}, {"name": "beta"}, {"name": "gamma"}], setup=beta_unreachable,
-        exit=lambda code, w: code == w.extra["fetch"].returncode and code not in (0, 2),
-        out=lambda w: [w.line("alpha")], err=lambda w: w.extra["fetch"].stderr.strip().splitlines(),
-        folders={"alpha": ("main", tip("alpha")), "beta": ("main", recorded("beta")),
-                 "gamma": ("main", recorded("gamma"))}),
-    Row("a folder that cannot be cloned is a hard failure that stops at that repo",
-        repos=[{"name": "alpha"}, {"name": "beta"}, {"name": "gamma"}], setup=beta_unreachable_and_not_cloned,
-        exit=lambda code, w: code not in (0, 2), out=lambda w: [w.line("alpha")],
-        err=lambda w: ["fatal: clone of '%s' into submodule path '%s' failed" % (w.origin("beta"), w.folder("beta"))],
-        folders={"alpha": ("main", tip("alpha"))}, extra=problems_in_not_cloned),
+    Row("--branch does not go with --pull, and nothing is pulled", repos=[{"name": "alpha"}], setup=workspace_diverged,
+        args=["--pull", "--branch", "alpha"], exit=1, err=lambda w: ["usage: sync --branch <repo>"],
+        folders={".": ("main", lambda w: w.extra["root"])}),
 ]
 
 
@@ -414,14 +569,14 @@ def check(row):
             row.setup(world)
         result = world.run(row.args)
         problems = []
-        wanted_exit = row.exit
-        if not (wanted_exit(result.returncode, world) if callable(wanted_exit) else result.returncode == wanted_exit):
+        if result.returncode != row.exit:
             problems.append(f"exit {result.returncode}")
         wanted_out, wanted_err = row.out(world), row.err(world)
-        if result.stdout.splitlines() != wanted_out:
+        if wanted_out is not None and result.stdout.splitlines() != wanted_out:
             problems.append(f"stdout {result.stdout.splitlines()}, want {wanted_out}")
         err_lines = result.stderr.splitlines()
-        if (not wanted_err and err_lines) or any(line not in err_lines for line in wanted_err):
+        if wanted_err is not None and (
+                (not wanted_err and err_lines) or any(line not in err_lines for line in wanted_err)):
             problems.append(f"stderr {err_lines}, want {wanted_err}")
         for path, (branch, head) in row.folders.items():
             if world.state(path) != (branch, head(world)):

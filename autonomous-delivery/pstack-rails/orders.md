@@ -47,17 +47,18 @@ This workspace delivers through **pstack**, installed at `${PSTACK_ROOT}`.
   that commit is never bumped. Each folder sits on its branch (`submodule.<name>.branch`
   in `.gitmodules`, `main` when unset) at origin's latest commit. At session
   start, and before you read a submodule folder to answer a question about
-  current code, run `git pull --ff-only; "${RAILS_ROOT}/scripts/sync"` from the
-  workspace root. A failed pull is reported and does not stop the sync. Exit 2
-  names the folders it skipped and does not block work. Any other non-zero exit
-  is an error: say so.
+  current code, run `"${RAILS_ROOT}/scripts/sync" --pull` from the workspace
+  root. It pulls the root (fast-forward only), then syncs every folder. A branch
+  with no upstream, or a failed pull, is reported and does not stop the sync.
+  Exit 2 names the folders it skipped, such as repos this session has no access
+  to, and does not block work. Any other non-zero exit is an error: say so.
 <!-- with tracker -->
 - Submodule folders stay clean. Each ticket works in
   `tickets/<branch>/<repo>/` worktrees, which `implement-task` creates.
 <!-- without tracker -->
 - Submodule folders, when there are any, stay clean. A change works in
   `tickets/<branch>/<repo>/` worktrees. Run `"${RAILS_ROOT}/scripts/sync" <repo>`
-  (stop if it says `not cloned`), then
+  (stop if it says `not cloned`, `could not clone` or `could not fetch`), then
   `git -C <repo> worktree add ../tickets/<branch>/<repo> -b <branch> origin/<base>`,
   with `<base>` printed by `"${RAILS_ROOT}/scripts/sync" --branch <repo>`.
 <!-- end -->
