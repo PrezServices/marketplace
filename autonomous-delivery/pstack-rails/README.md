@@ -62,13 +62,14 @@ playbook and skills. pstack rails adds what a workspace needs around it:
   folder on its configured branch (`submodule.<name>.branch` in `.gitmodules`,
   `main` when unset) at origin's latest commit, so a session reads current
   code and not the commit the workspace records. That commit is a snapshot and
-  is never bumped. The orders have a session pull the workspace root
-  (fast-forward only) and run it at start and before it reads a submodule
-  folder, and `implement-task` runs it before it adds a ticket worktree,
+  is never bumped. The orders have a session run `sync --pull`, which pulls the
+  workspace root first (fast-forward only), at start and before it reads a
+  submodule folder, and `implement-task` runs it before it adds a ticket worktree,
   taking the worktree's base from `sync --branch <repo>`. It skips a folder
   with local changes, commits on no branch, a diverged branch, a branch
-  checked out elsewhere or a clone git was told not to make (exit 2), and
-  clones one that is missing.
+  checked out elsewhere, a clone git was told not to make, or a repo it could
+  not clone or fetch (exit 2), and clones one that is missing. A skip never
+  stops the other folders, so a cloud session gets every repo it can reach.
   Setup adds `ignore = all` to each submodule so `git status` stays quiet.
 - **A session can stop anywhere and be picked up.** Each ticket keeps a
   decision log, `tickets/<branch>/decisions.tsv`, one row per finished unit
@@ -138,7 +139,7 @@ To remove it, or to switch delivery systems: `/pstack-rails:teardown`, then
 | `skills/setup`, `skills/teardown` | The contract's two skills |
 | `skills/deslop`, `skills/control-ui`, `skills/control-cli` | Ported from cursor-team-kit; never edited by hand |
 | `ported.json` | The source, pinned commit and file hashes of every ported skill |
-| `scripts/sync` | Puts each submodule folder on its configured branch at origin's latest commit; `--branch <repo>` prints that branch |
+| `scripts/sync` | Puts each submodule folder on its configured branch at origin's latest commit; `--pull` pulls the workspace root first; `--branch <repo>` prints that branch |
 | `scripts/test_sync.py` | Drives `scripts/sync` against throwaway repos |
 | `scripts/graph` | Reads a ticket plan as JSON; prints its waves, depth, width and critical path, and flags a plan that is a chain |
 | `scripts/test_graph.py` | Drives `scripts/graph`: one case per flag and error, and properties on generated graphs |

@@ -82,11 +82,12 @@ Done when the ticket passes every row, or the user chose to resume.
   "${CLAUDE_PLUGIN_ROOT}/scripts/sync" <repo>...
   ```
 
-  Go on when it exits 0 or 2, unless it names a repo as `not cloned`: that
-  folder is not a repo of its own, and `git -C` in it would act on the
-  workspace, so stop and tell the user. Otherwise exit 2 means a folder was
-  skipped (local changes, commits on no branch, a diverged branch, a branch
-  checked out elsewhere) and is named on stderr; the fetch still ran, so
+  Go on when it exits 0 or 2, unless it names a repo as `not cloned` or
+  `could not clone`: that folder is not a repo of its own, and `git -C` in it
+  would act on the workspace, so stop and tell the user. Stop on
+  `could not fetch` too: `origin/<base>` may be old. Otherwise exit 2 means a
+  folder was skipped (local changes, commits on no branch, a diverged branch, a
+  branch checked out elsewhere) and is named on stderr; the fetch still ran, so
   `origin/<base>` is current. Stop on any other exit and tell the user what it
   printed. Then, for each repo:
 
