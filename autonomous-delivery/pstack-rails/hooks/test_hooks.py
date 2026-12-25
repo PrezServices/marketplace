@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Tests for the pstack-rails hooks, in throwaway workspaces and a fake plugin
 cache: the Agent and Workflow guards, the script scanner, and session start.
+Also checks that every hook and script run directly has its execute bit.
 Add a case with every rule change.
 
 Run: python3 hooks/test_hooks.py
 """
-import json, os, subprocess, sys, tempfile
+import glob, json, os, re, shlex, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLUGIN = os.path.dirname(HERE)
@@ -271,10 +272,38 @@ for line, ticketed in [("- **Adapter:** `linear` (team FRO)", True), ("- **Adapt
         failures.append(f"session-start orders for {line or 'no adapter line'!r}: a worktree must start from the repo's configured branch, not origin/main: {text[:300]}")
 
 
+def hook_files():
+    """The plugin files hooks.json runs directly: the first word of each command."""
+    with open(os.path.join(HERE, "hooks.json")) as handle:
+        events = json.load(handle)["hooks"]
+    commands = [hook["command"] for groups in events.values() for group in groups for hook in group["hooks"]]
+    prefix = "${CLAUDE_PLUGIN_ROOT}/"
+    return {word[len(prefix):] for word in (shlex.split(command)[0] for command in commands) if word.startswith(prefix)}
+
+
+def skill_scripts():
+    """The scripts/<name> files the skills run from the plugin's folder."""
+    found = set()
+    for path in glob.glob(os.path.join(PLUGIN, "skills", "*", "SKILL.md")):
+        with open(path, encoding="utf-8") as handle:
+            found.update(re.findall(r'\$\{CLAUDE_PLUGIN_ROOT\}"?/(scripts/[\w-]+(?:\.\w+)*)', handle.read()))
+    return found
+
+
+# The other cases run hooks through python3, which works without the execute bit. Claude Code does not.
+HOOK_FILES, SKILL_SCRIPTS = hook_files(), skill_scripts()
+for source, files in [("hooks.json", HOOK_FILES), ("the skills", SKILL_SCRIPTS)]:
+    if not files:
+        failures.append(f"execute bits: found no file that {source} runs directly")
+    for path in sorted(files):
+        if not os.access(os.path.join(PLUGIN, path), os.X_OK):
+            failures.append(f"{path}: run directly by {source}, so it must exist and be executable (chmod +x)")
+
+
 for failure in failures:
     print("FAIL", failure)
 total = (len(AGENT_CASES) + 2 + len(SYNCED_AGENT_CASES) + len(WORKFLOW_CASES) + 6 + 3 + 4
-         + len(SYNCED_SESSION_CASES) + 5 * 4 + 3)
+         + len(SYNCED_SESSION_CASES) + 5 * 4 + 3 + 2 + len(HOOK_FILES) + len(SKILL_SCRIPTS))
 print(f"orders: {len(context)}/{LIMIT} characters")
 print(f"{total - len(failures)}/{total} passed")
 sys.exit(1 if failures else 0)
