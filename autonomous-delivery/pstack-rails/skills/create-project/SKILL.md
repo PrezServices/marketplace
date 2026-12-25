@@ -264,6 +264,20 @@ skill asks for, and a finding without it is dropped. Fix each of the others
 in the draft, or reject it with a one-line reason. After a fix that changes
 the graph, run `scripts/graph` again.
 
+**The human QA pass ticket is left alone.** It is the ticket that will carry
+the config's `Human QA label`, such as `ready-for-andres`. With no such label,
+or `none`, it is the ticket with "human QA pass" in its title. Keep it in the
+draft, marked as excluded, so a build ticket that names it in its Non-goals
+still makes sense. The brief says its criteria are for a person, and to report
+nothing against it under any of the four kinds, "Uncheckable criterion" above
+all. Drop any finding still reported against it: leave the ticket as it is,
+and don't list the finding under **Critique findings** in step 8.
+
+Every other ticket keeps all four checks. A human-only criterion on a build
+ticket is still an "Uncheckable criterion", and moving that check to the pass
+ticket is a valid fix. That is the one way the critique adds to the pass
+ticket.
+
 The critique runs once per project draft. One re-check is allowed, only when
 the fixes added, removed or split a ticket, moved a seam to another owner, or
 added or removed a blocker. Never run it a third time. A finding still open
