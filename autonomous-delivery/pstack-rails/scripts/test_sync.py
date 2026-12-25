@@ -268,6 +268,27 @@ def recorded_commit_gone_and_an_earlier_failed_checkout(w):
         raise RuntimeError("the checkout of the missing commit did not fail")
 
 
+def git_dir(w, path):
+    return git("rev-parse", "--absolute-git-dir", cwd=w.folder(path))
+
+
+def no_checkout_and_a_stale_lock(w):
+    recorded_commit_gone_and_an_earlier_failed_checkout(w)
+    w.advance("beta")
+    write(git_dir(w, "alpha"), "index.lock", "")
+
+
+def local_change_and_no_index(w):
+    local_change(w)
+    os.remove(os.path.join(git_dir(w, "alpha"), "index"))
+
+
+def staged_change_in_an_emptied_folder(w):
+    local_change(w)
+    git("add", "README", cwd=w.folder("alpha"))
+    os.remove(os.path.join(w.folder("alpha"), "README"))
+
+
 def every_folder_empty_and_no_upstream(w):
     """An Anthropic cloud project thread: a fresh clone on a branch of its own, only landing reachable."""
     unreachable("alpha", "beta", cloned=False)(w)
@@ -368,6 +389,11 @@ def problems_in_beta_notes(w):
     return [] if os.listdir(w.folder("beta")) == ["notes"] else ["beta's files were touched"]
 
 
+def problems_in_staged_change(w):
+    staged = run_git("show", ":README", cwd=w.folder("alpha")).stdout
+    return [] if staged == "edited\n" else ["the staged change was lost"]
+
+
 def problems_in_pulled(w):
     return [] if "Fast-forward" in w.result.stdout else ["git's own pull output is missing"]
 
@@ -450,6 +476,16 @@ CASES = [
     Row("local changes are skipped and left alone", repos=[{"name": "alpha"}], setup=local_change, exit=2,
         err=lambda w: ["alpha: has local changes, skipped"], folders={"alpha": ("main", recorded("alpha"))},
         extra=problems_in_local_change),
+    Row("local changes in a clone with no index are left alone", repos=[{"name": "alpha"}],
+        setup=local_change_and_no_index, exit=2, err=lambda w: ["alpha: has local changes, skipped"],
+        folders={"alpha": ("main", recorded("alpha"))}, extra=problems_in_local_change),
+    Row("a staged change in a folder with no files is left alone", repos=[{"name": "alpha"}],
+        setup=staged_change_in_an_emptied_folder, exit=2, err=lambda w: ["alpha: has local changes, skipped"],
+        folders={"alpha": ("main", recorded("alpha"))}, extra=problems_in_staged_change),
+    Row("a clone that still cannot be checked out is skipped, and the later ones still sync",
+        repos=[{"name": "alpha"}, {"name": "beta"}], setup=no_checkout_and_a_stale_lock, exit=2,
+        out=lambda w: [w.line("beta")], err=lambda w: ["alpha: has local changes, skipped"],
+        folders={"beta": ("main", tip("beta"))}),
     Row("a detached HEAD holding commits on no branch is skipped and left alone", repos=[{"name": "alpha"}],
         setup=detached_with_a_commit_on_no_branch, exit=2,
         err=lambda w: ["alpha: has commits on no branch, skipped"], folders={"alpha": (None, lambda w: w.extra["local"])}),
@@ -518,6 +554,9 @@ CASES = [
         err=lambda w: ["error: 'nosuch' is not a submodule of this workspace"]),
     Row("--branch takes exactly one repo", repos=[{"name": "alpha"}, {"name": "beta"}],
         args=["--branch", "alpha", "beta"], exit=1, err=lambda w: ["usage: sync --branch <repo>"]),
+    Row("--branch does not go with --pull, and nothing is pulled", repos=[{"name": "alpha"}], setup=workspace_diverged,
+        args=["--pull", "--branch", "alpha"], exit=1, err=lambda w: ["usage: sync --branch <repo>"],
+        folders={".": ("main", lambda w: w.extra["root"])}),
 ]
 
 
@@ -530,8 +569,7 @@ def check(row):
             row.setup(world)
         result = world.run(row.args)
         problems = []
-        wanted_exit = row.exit
-        if not (wanted_exit(result.returncode, world) if callable(wanted_exit) else result.returncode == wanted_exit):
+        if result.returncode != row.exit:
             problems.append(f"exit {result.returncode}")
         wanted_out, wanted_err = row.out(world), row.err(world)
         if wanted_out is not None and result.stdout.splitlines() != wanted_out:

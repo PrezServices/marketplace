@@ -75,6 +75,7 @@ configured_branch() {
 
 if [ "${1:-}" = --pull ]; then
   shift
+  [ "${1:-}" != --branch ] || { echo "usage: sync --branch <repo>" >&2; exit 1; }
   pull_workspace
 fi
 
