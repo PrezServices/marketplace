@@ -254,6 +254,12 @@ Re-check anything a memory told you. Read the relevant pages
 of the knowledge base the project config names first; a ticket that
 contradicts it is a bug in the ticket.
 
+A standalone ticket that covers two or more repos or areas the session has
+not read starts with explorers, as the **Explorers** part of step 1 of
+`${CLAUDE_PLUGIN_ROOT}/skills/create-project/SKILL.md` runs them: at most 3,
+each at `effort: high`. A ticket for one area starts none. Called from
+`create-project`, this skill reuses its explorer facts and starts none.
+
 ## Before filing
 
 Run these, then file. When the user asked for the work in this session, the

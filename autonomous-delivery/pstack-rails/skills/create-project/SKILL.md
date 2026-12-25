@@ -58,6 +58,25 @@ person asks for the check, follow
 brief. Never start that skill unasked, and do not ask this question on a
 re-plan.
 
+**Explorers.** Once that question is answered (when it applies) and the
+repos are pulled, and before drafting the plan, send explorers for the facts
+the tickets depend on.
+
+- Split the work by repo or area, one explorer each, at most 3, all started
+  in one message. With more than 3, group them so that 3 cover all. With
+  one, start one.
+- Each is an `Explore` agent on the model of the `how explorer` line in the
+  project's `.claude/rules/pstack-models.md` (`sonnet` when the line is
+  missing), always at `effort: high`, whatever that line says. Its brief says
+  not to edit files.
+- It returns the existing helpers, contracts, rates and limits, each with a
+  path and line. What it looked for and did not find is listed as not found,
+  never guessed.
+
+The facts go in the draft, and later in each ticket's Tech decisions. Open
+the cited line before a fact goes into a ticket (`create-task`, "Verify
+before asserting"). Explorers run once per project draft.
+
 ## 2. List the seams
 
 A seam is a place where two parts meet: an API contract, a port, a table, an
@@ -210,6 +229,46 @@ Problem statement, Context, Goals, Non-goals and Acceptance criteria, with
 "Design after <KEY> lands" as the whole of Functional requirements. They are
 completed in step 11.
 
+## 7b. Attack the draft
+
+First write the draft out: next to the JSON plan, each ticket's goals,
+acceptance criteria, owned paths, and blockers with their artifacts. Full
+bodies wait for step 9.
+
+Then read `<pstack>/skills/interrogate/SKILL.md` (`<pstack>` is the path the
+session orders give; the Skill tool refuses this skill) and follow it on the
+draft, with the models and efforts of the `interrogate reviewers` line in the
+project's `.claude/rules/pstack-models.md`. Where it differs from this step,
+this step wins:
+
+- Reviewers are `general-purpose` agents. Each prompt names the absolute path
+  of that `SKILL.md`, or this plugin's hook refuses the spawn.
+- The draft is not a repo change. Each reviewer keeps its notes in its own
+  scratch folder, not a git worktree, and edits nothing in the repos.
+- Each gets the draft, the project's intent, the explorer facts and the
+  output of `scripts/graph`.
+- Its brief, in place of that skill's, asks for a table of findings of four
+  kinds:
+
+| Kind | What it is |
+| --- | --- |
+| Missing seam | Two tickets meet at a contract, table, event or file that no ticket owns |
+| Hidden dependency | A ticket needs something another ticket produces, and no blocker says so |
+| Uncheckable criterion | An acceptance criterion an agent can't check within that ticket's own scope |
+| Ticket likely to grow | A ticket whose goals, paths or criteria point to more than one small PR |
+
+The brief also has each finding quote the draft line it attacks and give
+evidence from the current repos or `scripts/graph`: a file and line, or a
+command and its output. That evidence stands in for the failing run that
+skill asks for, and a finding without it is dropped. Fix each of the others
+in the draft, or reject it with a one-line reason. After a fix that changes
+the graph, run `scripts/graph` again.
+
+The critique runs once per project draft. One re-check is allowed, only when
+the fixes added, removed or split a ticket, moved a seam to another owner, or
+added or removed a blocker. Never run it a third time. A finding still open
+after the re-check is shown to the user in step 8.
+
 ## 8. Show the plan
 
 Required for three or more tickets, in this order:
@@ -230,10 +289,13 @@ Required for three or more tickets, in this order:
    for each blocker.
 5. The person's steps from step 7.
 6. Each flag that stands, with its reason.
+7. **Explorer facts**: one line per fact, with its reference.
+8. **Critique findings**: each finding, then fixed, rejected and why, or
+   still open. With none, "no findings".
 
 When the user asked for the project in this session and no flag stands, the
 ask is the yes: go on. A plan with a flag waits for the user's answer on each
-one. File nothing before that.
+one. File nothing before that. An open finding adds no wait of its own.
 
 When the session has no Whiteboard type, draw both sections as ASCII in
 fenced blocks, say so, and put them in the project description in step 10.
@@ -343,7 +405,8 @@ with whoever can open the project, or say that the user must.
 Three skills run this step, so nobody has to remember it: `ship-task` when a
 ticket of the project reaches `done`, `create-task` when a ticket is filed
 into it, and this skill when asked to re-plan. `curate-task` re-tests the
-blockers of the one ticket it curates.
+blockers of the one ticket it curates. This step starts no explorers and no
+critique.
 
 **Before anything else**, when the project description has a **Kill line**
 or **Premises**: if today is after the kill date, or what landed contradicts

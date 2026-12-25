@@ -19,7 +19,9 @@ playbook and skills. pstack rails adds what a workspace needs around it:
   GitHub Issues. `/pstack-rails:create-project` plans work of three or more
   tickets as a graph cut for parallel work, draws the system and the waves
   on a Claude Whiteboard linked from the project, and files each ticket the
-  same way. Before that, `/pstack-rails:vet-project`, run by a person and
+  same way. Up to three read-only explorers gather facts before the draft,
+  and independent reviewers critique the draft ticket graph before filing.
+  Before that, `/pstack-rails:vet-project`, run by a person and
   optional, asks whether the project is worth planning and ends in go, test
   first (one experiment ticket) or drop; a go hands `create-project` a brief
   whose premises and kill line stay in the project description.
@@ -130,7 +132,7 @@ To remove it, or to switch delivery systems: `/pstack-rails:teardown`, then
 | `hooks/_decisions.py`, `hooks/test_decisions.py` | The decision log: find, read and append rows |
 | `templates/pull_request.md` | The PR briefing: Why, What changed, Verification, Not verified, Decisions and open questions |
 | `skills/vet-project` | Decide whether a project is worth planning: questions by kind of work, premises, and a verdict of go, test first or drop. Optional, run by a person |
-| `skills/create-project` | Plan three or more tickets as a graph cut for parallel work, and file each through `create-task` |
+| `skills/create-project` | Plan three or more tickets as a graph cut for parallel work, with explorers before the draft and a critique before filing, and file each through `create-task` |
 | `skills/create-task`, `skills/curate-task`, `skills/implement-task`, `skills/plan-verification`, `skills/ship-task` | File a ticket; take it to ready with pstack designing the how; pick it up and hand it to pstack; pick the verification methods the change needs; land, deploy and QA it on each stage |
 | `trackers/` | One adapter per tracker: Linear, Jira, GitHub Issues |
 | `skills/setup`, `skills/teardown` | The contract's two skills |
