@@ -47,6 +47,44 @@ os.makedirs(os.path.dirname(FAKE_SKILL))
 open(FAKE_SKILL, "w").close()
 
 
+def synced(config, folder, manifest='{"version": "0.15.51"}', bucket="a_b"):
+    """A pstack synced from a claude.ai account: no version in its path."""
+    root = os.path.join(config, "plugins", "synced", bucket, folder)
+    for skill in ("poteto-mode", "why"):
+        os.makedirs(os.path.join(root, "skills", skill))
+        open(os.path.join(root, "skills", skill, "SKILL.md"), "w").close()
+    if manifest is not None:
+        os.makedirs(os.path.join(root, ".claude-plugin"))
+        with open(os.path.join(root, ".claude-plugin", "plugin.json"), "w") as handle:
+            handle.write(manifest)
+    return root
+
+
+def why(root):
+    return os.path.join(root, "skills", "why", "SKILL.md")
+
+
+def synced_config(*installs, with_cache=False):
+    """A config folder and the synced pstack roots made from (folder, manifest...) installs."""
+    config = claude_config(with_cache)
+    return config, [synced(config, *install) for install in installs]
+
+
+STAGED = os.path.join(".staging", "1", "pstack")
+ONE, (ONE_ROOT,) = synced_config(("pstack",))
+TWO, (_, TWO_G2) = synced_config(("pstack",), ("pstack~g2",))
+TEN, (_, TEN_G10) = synced_config(("pstack~g2",), ("pstack~g10",))
+HIGHER, (HIGHER_ROOT, _) = synced_config(("pstack",), ("pstack~g2", '{"version": "0.9.1"}'))
+BROKEN, (BROKEN_ROOT,) = synced_config(("pstack", "{oops"))
+BROKEN_G2, (READABLE, _) = synced_config(("pstack", '{"version": "0.9.1"}'), ("pstack~g2", "{oops"))
+STAGING, (STAGING_ROOT,) = synced_config((STAGED,))
+STAGING_AND_ONE, (_, STAGED_ROOT) = synced_config(("pstack",), (STAGED,))
+NOT_PSTACK, _ = synced_config(("pstack~g1",), ("pstack-rails",))
+DOT_BUCKET, _ = synced_config(("pstack", "{}", ".tmp"))
+BOTH, (BOTH_ROOT,) = synced_config(("pstack",), with_cache=True)
+BOTH_CACHED = os.path.join(BOTH, "plugins", "cache", "cursor-plugins", "pstack", "0.15.36")
+
+
 def run(hook, project, payload, config=CONFIG):
     result = subprocess.run([sys.executable, os.path.join(HERE, hook)], input=payload, capture_output=True, text=True,
                             env={**os.environ, "CLAUDE_PROJECT_DIR": project, "CLAUDE_PLUGIN_ROOT": PLUGIN,
@@ -87,6 +125,16 @@ for name, tool_input, project, should_deny in AGENT_CASES:
     expect(f"guard-agent {name}", run("guard-agent.py", project, payload), should_deny)
 expect("guard-agent unreadable input", run("guard-agent.py", SET_UP, "not json"), True)
 expect("guard-agent input that isn't an object", run("guard-agent.py", SET_UP, "[1]"), True)
+
+SYNCED_AGENT_CASES = [
+    ("a synced skill", ONE, why(ONE_ROOT), False),
+    ("a synced skill of a later generation", TWO, why(TWO_G2), False),
+    ("a skill still in staging", STAGING_AND_ONE, why(STAGED_ROOT), True),
+    ("a synced skill beside a cache install", BOTH, why(BOTH_ROOT), True),
+]
+for name, config, skill, should_deny in SYNCED_AGENT_CASES:
+    payload = json.dumps({"tool_name": "Agent", "tool_input": {"subagent_type": "general-purpose", "prompt": f"Follow {skill}"}})
+    expect(f"guard-agent routed by {name}", run("guard-agent.py", SET_UP, payload, config), should_deny)
 
 
 # The Workflow guard.
@@ -180,6 +228,25 @@ if "/pstack-rails:setup" not in output.get("systemMessage", "") or "hookSpecific
 if session(PLAIN):
     failures.append("session-start unrelated folder: expected silence")
 
+# The pstack root the orders name, or None for the install notice.
+SYNCED_SESSION_CASES = [
+    ("synced only", ONE, ONE_ROOT),
+    ("the later generation", TWO, TWO_G2),
+    ("generation 10 over 2", TEN, TEN_G10),
+    ("a higher version over a later generation", HIGHER, HIGHER_ROOT),
+    ("a malformed plugin.json", BROKEN, BROKEN_ROOT),
+    ("a readable version over a malformed one", BROKEN_G2, READABLE),
+    ("the cache over a newer synced copy", BOTH, BOTH_CACHED),
+    ("staging only", STAGING, None),
+    ("look-alike folders only", NOT_PSTACK, None),
+    ("a dot bucket only", DOT_BUCKET, None),
+]
+for name, config, root in SYNCED_SESSION_CASES:
+    output = session(SET_UP, config)
+    text = output.get("hookSpecificOutput", {}).get("additionalContext", "")
+    if (f"`{root}`" if root else "not installed") not in text or bool(output.get("systemMessage")) != (root is None):
+        failures.append(f"session-start {name}: expected {root or 'the install notice'}: {text[:200]}")
+
 
 def orders_for(adapter_line):
     with open(os.path.join(SET_UP, ".pstack-rails", "config.md"), "w") as config_file:
@@ -206,7 +273,8 @@ for line, ticketed in [("- **Adapter:** `linear` (team FRO)", True), ("- **Adapt
 
 for failure in failures:
     print("FAIL", failure)
-total = len(AGENT_CASES) + 2 + len(WORKFLOW_CASES) + 6 + 3 + 4 + 5 * 4 + 3
+total = (len(AGENT_CASES) + 2 + len(SYNCED_AGENT_CASES) + len(WORKFLOW_CASES) + 6 + 3 + 4
+         + len(SYNCED_SESSION_CASES) + 5 * 4 + 3)
 print(f"orders: {len(context)}/{LIMIT} characters")
 print(f"{total - len(failures)}/{total} passed")
 sys.exit(1 if failures else 0)

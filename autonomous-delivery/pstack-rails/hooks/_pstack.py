@@ -11,7 +11,9 @@ PSTACK_AGENTS = (POTETO_AGENT, COMMENT_SICKO)
 READ_ONLY_AGENT = "Explore"
 VERSION = re.compile(r"^\d+\.\d+\.\d+$")
 SKILL_FILE = re.compile(r"""[^\s"'`()<>,;|]+/SKILL\.md""")
-PSTACK_SKILL = re.compile(r"(?:^|/)pstack/(?:[^/]+/)*skills/[a-z0-9][a-z0-9-]*/SKILL\.md$")
+GENERATION = r"(?:~g([2-9]|[1-9]\d+))?"
+SYNCED_PSTACK = re.compile("pstack" + GENERATION)
+PSTACK_SKILL = re.compile(r"(?:^|/)pstack" + GENERATION + r"/(?:[^/]+/)*skills/[a-z0-9][a-z0-9-]*/SKILL\.md$")
 
 RULE = "This workspace delivers through pstack, and its subagents run as pstack agents (.pstack-rails/config.md)."
 EXCEPTIONS = (f'A read-only look may use "{READ_ONLY_AGENT}". A pstack skill that starts general-purpose agents '
@@ -40,6 +42,31 @@ def _folders(path):
         return []
 
 
+def _plugin_version(root):
+    """The version in the plugin's manifest, or () so an unreadable one ranks lowest."""
+    try:
+        with open(os.path.join(root, ".claude-plugin", "plugin.json")) as manifest:
+            version = json.load(manifest)["version"]
+        return tuple(int(part) for part in version.split(".")) if VERSION.match(version) else ()
+    except (OSError, ValueError, KeyError, TypeError):
+        return ()
+
+
+def _synced_pstacks():
+    """((version, generation), root) of each pstack synced from a claude.ai account."""
+    synced = os.path.join(os.path.dirname(plugins_cache()), "synced")
+    installs = []
+    for bucket in _folders(synced):
+        if bucket.startswith("."):
+            continue
+        for plugin in _folders(os.path.join(synced, bucket)):
+            match = SYNCED_PSTACK.fullmatch(plugin)
+            root = os.path.join(synced, bucket, plugin)
+            if match and os.path.isfile(os.path.join(root, "skills", "poteto-mode", "SKILL.md")):
+                installs.append(((_plugin_version(root), int(match.group(1) or 1)), root))
+    return installs
+
+
 def newest_pstack(cache=None):
     """The root of the newest installed pstack, or None."""
     cache = cache or plugins_cache()
@@ -49,18 +76,21 @@ def newest_pstack(cache=None):
             root = os.path.join(cache, marketplace, "pstack", version)
             if VERSION.match(version) and os.path.isfile(os.path.join(root, "skills", "poteto-mode", "SKILL.md")):
                 installs.append((tuple(int(part) for part in version.split(".")), root))
+    installs = installs or _synced_pstacks()
     return max(installs)[1] if installs else None
 
 
 def installed_pstack_roots(cache=None):
     cache = cache or plugins_cache()
-    return [os.path.realpath(os.path.join(cache, marketplace, "pstack", version))
-            for marketplace in _folders(cache) for version in _folders(os.path.join(cache, marketplace, "pstack"))
-            if VERSION.match(version)]
+    roots = [os.path.realpath(os.path.join(cache, marketplace, "pstack", version))
+             for marketplace in _folders(cache) for version in _folders(os.path.join(cache, marketplace, "pstack"))
+             if VERSION.match(version)]
+    return roots or [os.path.realpath(root) for _, root in _synced_pstacks()]
 
 
 def names_installed_skill(text):
-    """True when the text names the SKILL.md of a pstack installed in the plugins cache."""
+    """True when the text names the SKILL.md of an installed pstack: one in the plugins
+    cache or, when the cache has none, one synced from a claude.ai account."""
     roots = None
     for named in SKILL_FILE.findall(text or ""):
         path = os.path.expanduser(named)

@@ -46,8 +46,10 @@ running this skill already has it.
   now, as part of this setup: it picks the model and budget for each pstack
   role, per user, and writes that file. When the Skill tool refuses it, open
   `skills/setup-pstack/SKILL.md` under the newest installed pstack
-  (`~/.claude/plugins/cache/*/pstack/<version>/`) and follow it. It applies
-  from the next session. When the file exists, say so and offer to re-run it.
+  (`~/.claude/plugins/cache/*/pstack/<version>/`, or, when the cache has none,
+  `~/.claude/plugins/synced/*/pstack/` or `pstack~g<N>/`) and follow it. It
+  applies from the next session. When the file exists, say so and offer to
+  re-run it.
   A project that needs its own choices puts them in
   `.claude/rules/pstack-models.md`, which wins inside the workspace.
 
