@@ -16,20 +16,23 @@ playbook and skills. pstack rails adds what a workspace needs around it:
 - **Tickets before pstack.** `/pstack-rails:create-task` files a ticket with
   seven fixed sections (problem, context, goals, non-goals, acceptance
   criteria, functional requirements, tech decisions) in Linear, Jira or
-  GitHub Issues. `/pstack-rails:create-project` plans work of three or more
-  tickets as a graph cut for parallel work, draws the system and the waves
-  on a Claude Whiteboard linked from the project, and files each ticket the
-  same way. Up to three read-only explorers gather facts before the draft,
-  and independent reviewers critique the draft ticket graph before filing.
-  Before that, `/pstack-rails:vet-project`, run by a person and
-  optional, asks whether the project is worth planning and ends in go, test
-  first (one experiment ticket) or drop; a go hands `create-project` a brief
-  whose premises and kill line stay in the project description.
-  "implement <KEY>" (`pstack-rails:implement-task`) reads it,
-  moves it to in progress, hands it to `/pstack:poteto-mode`, and links the
-  PRs. No curation step: pstack does its own planning. **Optional:** a repo no
-  one team owns (a shared platform repo where any team adds its piece) sets
-  the tracker to `none` and sends work straight to `/pstack:poteto-mode`.
+  GitHub Issues. It starts one to three read-only explorers before every
+  draft, also for a ticket that touches one area; a ticket filed by
+  `create-project` reuses that skill's explorer facts instead.
+  `/pstack-rails:create-project` plans work of three or more tickets as a
+  graph cut for parallel work, draws the system and the waves on a Claude
+  Whiteboard linked from the project, and files each ticket the same way. Up
+  to three read-only explorers gather facts before the draft, and
+  independent reviewers critique the draft ticket graph before filing.
+  Before that, `/pstack-rails:vet-project`, run by a person and optional,
+  asks whether the project is worth planning and ends in go, test first (one
+  experiment ticket) or drop; a go hands `create-project` a brief whose
+  premises and kill line stay in the project description. "implement <KEY>"
+  (`pstack-rails:implement-task`) reads it, moves it to in progress, hands
+  it to `/pstack:poteto-mode`, and links the PRs. No curation step: pstack
+  does its own planning. **Optional:** a repo no one team owns (a shared
+  platform repo where any team adds its piece) sets the tracker to `none`
+  and sends work straight to `/pstack:poteto-mode`.
 - **The session owns the ticket to production.** pstack's playbooks end at
   an open PR, and its Shipping playbook waits to be asked. `implement-task`
   asks: it tells pstack the run is fully autonomous and that done means
@@ -134,7 +137,7 @@ To remove it, or to switch delivery systems: `/pstack-rails:teardown`, then
 | `templates/pull_request.md` | The PR briefing: Why, What changed, Verification, Not verified, Decisions and open questions |
 | `skills/vet-project` | Decide whether a project is worth planning: questions by kind of work, premises, and a verdict of go, test first or drop. Optional, run by a person |
 | `skills/create-project` | Plan three or more tickets as a graph cut for parallel work, with explorers before the draft and a critique before filing, and file each through `create-task` |
-| `skills/create-task`, `skills/curate-task`, `skills/implement-task`, `skills/plan-verification`, `skills/ship-task` | File a ticket; take it to ready with pstack designing the how; pick it up and hand it to pstack; pick the verification methods the change needs; land, deploy and QA it on each stage |
+| `skills/create-task`, `skills/curate-task`, `skills/implement-task`, `skills/plan-verification`, `skills/ship-task` | File a ticket, with explorers before the draft; take it to ready with pstack designing the how; pick it up and hand it to pstack; pick the verification methods the change needs; land, deploy and QA it on each stage |
 | `trackers/` | One adapter per tracker: Linear, Jira, GitHub Issues |
 | `skills/setup`, `skills/teardown` | The contract's two skills |
 | `skills/deslop`, `skills/control-ui`, `skills/control-cli` | Ported from cursor-team-kit; never edited by hand |
