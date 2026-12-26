@@ -257,14 +257,17 @@ contradicts it is a bug in the ticket.
 **Explorers.** Every run of this skill starts explorers, including a run for
 one repo or one area, and one whose area the session has already read. Start
 them once the work is known to be one ticket ("One ticket, or a project") and
-the repos are pulled, and before drafting. Run them as the **Explorers** part
-of step 1 of `${CLAUDE_PLUGIN_ROOT}/skills/create-project/SKILL.md` does: one
-per area, at least 1 and at most 3, each at `effort: high`. A repo is one
-area, unless the ticket touches separate parts of it. They run once per run of
-this skill, so sub-tasks and a human QA pass ticket written in the same run
-reuse their facts. When the work turns out to be a project after they ran,
-hand their facts over with it: `create-project` uses them as its step 1
-explorer facts and sends no others.
+the repos are pulled, and before drafting. List the areas the ticket touches,
+then run the explorers as the **Explorers** part of step 1 of
+`${CLAUDE_PLUGIN_ROOT}/skills/create-project/SKILL.md` does: one per area, at
+least 1 and at most 3, each at `effort: high`. An area is a part of the code
+with its own job, such as a module, a screen or a scheduled job. Count parts,
+not repos: two parts of one repo are two areas, even when the repo is small.
+With more than three areas, start 3 and group the areas so that the 3 cover
+them all. They run once per run of this skill, so sub-tasks and a human QA
+pass ticket written in the same run reuse their facts. When the work turns out
+to be a project after they ran, hand their facts over with it:
+`create-project` uses them as its step 1 explorer facts and sends no others.
 
 The one exception: called from `create-project`, including to complete a stub
 in its step 11, this skill starts none. It reuses the explorer facts the
