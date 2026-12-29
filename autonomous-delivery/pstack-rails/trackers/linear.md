@@ -38,7 +38,7 @@ first, send the entire body back, even for a one-line change.
 
 **Update the container's description.** A Project has a short `summary`
 (255 characters) and a long Markdown `description`. A project plan
-(`create-project`) goes in the description, sent whole.
+(`shape`) goes in the description, sent whole.
 
 **Comment.** Create a comment on the issue, in Markdown.
 

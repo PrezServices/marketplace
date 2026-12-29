@@ -18,9 +18,26 @@ the change belongs to.
 - **Adapter:** `<linear | jira | github-issues | none>` (`${CLAUDE_PLUGIN_ROOT}/trackers/<adapter>.md`)
 - <the adapter's keys: Linear team key; Jira cloud id, project key, board id; GitHub issues repo and project number>
 - **Human QA label:** `<label name, or none>`
+- **Ready cue:** `<label name, or none>`
+- **One yes:** `question, experiment, change, next-wave`
+- **Approver, one yes:** `owner`
+- **Approver, level 0:** `owner`
+- **Approver, level 1:** `owner`
+- **Approver, level 2:** `owner`
+- **Approver, level 3:** `owner`
+- **Approver, level 4:** `owner`
+- **Planning alarm:** `<amount in USD, or none>`
+
+| Line | Values | When it is missing |
+| --- | --- | --- |
+| `Ready cue` | The label that marks a ticket ready to build, or `none` | As `none` |
+| `One yes` | The `pstack-rails:shape` playbooks that take one yes for everything | `question`, `experiment`, `change`, `next-wave` |
+| `Approver` | Who answers that checkpoint: `owner` or `session` | `owner` |
+| `Planning alarm` | The amount in USD at which planning one idea raises an alarm, or `none` | As `none` |
 
 With `none`, the workspace works without tickets: requests go straight to
-`/pstack:poteto-mode`, and the keys and status table below are removed.
+`/pstack:poteto-mode`, and the keys, the lines from `Ready cue` to
+`Planning alarm` and both tables are removed.
 
 | Logical status | Status in the tracker |
 | --- | --- |

@@ -13,26 +13,27 @@ playbook and skills. pstack rails adds what a workspace needs around it:
   spawn that isn't `pstack:poteto-agent`, `pstack:comment-sicko`, a read-only
   `Explore`, or an agent whose prompt names an installed pstack `SKILL.md`.
   The refusal names the fix.
-- **Tickets before pstack.** `/pstack-rails:create-task` files a ticket with
-  seven fixed sections (problem, context, goals, non-goals, acceptance
-  criteria, functional requirements, tech decisions) in Linear, Jira or
-  GitHub Issues. It starts one to three read-only explorers before every
-  draft, also for a ticket that touches one area; a ticket filed by
-  `create-project` reuses that skill's explorer facts instead.
-  `/pstack-rails:create-project` plans work of three or more tickets as a
-  graph cut for parallel work, draws the system and the waves on a Claude
-  Whiteboard linked from the project, and files each ticket the same way. Up
-  to three read-only explorers gather facts before the draft, and
-  independent reviewers critique the draft ticket graph before filing.
-  Before that, `/pstack-rails:vet-project`, run by a person and optional,
-  asks whether the project is worth planning and ends in go, test first (one
-  experiment ticket) or drop; a go hands `create-project` a brief whose
-  premises and kill line stay in the project description. "implement <KEY>"
-  (`pstack-rails:implement-task`) reads it, moves it to in progress, hands
-  it to `/pstack:poteto-mode`, and links the PRs. No curation step: pstack
-  does its own planning. **Optional:** a repo no one team owns (a shared
-  platform repo where any team adds its piece) sets the tracker to `none`
-  and sends work straight to `/pstack:poteto-mode`.
+- **Tickets before pstack.** `/pstack-rails:shape` takes an idea to
+  build-ready tickets the person agreed to, and writes no code. It restates
+  the idea and picks a playbook by what the idea needs next: a technical
+  answer (`question`), evidence that someone wants it (`experiment`), one
+  change (`change`), several parts that work together (`system`), or keeping a
+  shaped project true (`next-wave`). Small work takes one yes. A system takes
+  a yes per level (the idea, the big picture, the cut, the wave), and nothing
+  below a level is worked on without it. Each ticket keeps five rules, and a
+  plan of several is checked by `scripts/graph` and `scripts/shape-check`.
+  `/pstack-rails:create-task` writes each ticket with seven fixed sections
+  (problem, context, goals, non-goals, acceptance criteria, functional
+  requirements, tech decisions) in Linear, Jira or GitHub Issues. It starts
+  one to three read-only explorers before a draft, also for a ticket that
+  touches one area; called from a `shape` playbook that already explored that
+  area, it reuses those facts instead. Where the config names a **Ready cue**
+  label, a ticket is ready to build once it carries it. "implement <KEY>"
+  (`pstack-rails:implement-task`) asks for that cue, reads the ticket, moves
+  it to in progress, hands it to `/pstack:poteto-mode`, and links the PRs. No
+  curation step: pstack does its own planning. **Optional:** a repo no one
+  team owns (a shared platform repo where any team adds its piece) sets the
+  tracker to `none` and sends work straight to `/pstack:poteto-mode`.
 - **The session owns the ticket to production.** pstack's playbooks end at
   an open PR, and its Shipping playbook waits to be asked. `implement-task`
   asks: it tells pstack the run is fully autonomous and that done means
@@ -135,8 +136,8 @@ To remove it, or to switch delivery systems: `/pstack-rails:teardown`, then
 | `hooks/pr-verification.py`, `hooks/test_pr_verification.py` | Refuses `gh pr create` (not `--draft`), `gh pr ready` and `gh pr merge` when the PR body has no Verification section with fenced output |
 | `hooks/_decisions.py`, `hooks/test_decisions.py` | The decision log: find, read and append rows |
 | `templates/pull_request.md` | The PR briefing: Why, What changed, Verification, Not verified, Decisions and open questions |
-| `skills/vet-project` | Decide whether a project is worth planning: questions by kind of work, premises, and a verdict of go, test first or drop. Optional, run by a person |
-| `skills/create-project` | Plan three or more tickets as a graph cut for parallel work, with explorers before the draft and a critique before filing, and file each through `create-task` |
+| `skills/shape` | Take an idea to build-ready tickets: the levels and checkpoints, the modifiers, the ticket rules, the plan format and five playbooks |
+| `skills/create-project` | Pointer to `shape` |
 | `skills/create-task`, `skills/curate-task`, `skills/implement-task`, `skills/plan-verification`, `skills/ship-task` | File a ticket, with explorers before the draft; take it to ready with pstack designing the how; pick it up and hand it to pstack; pick the verification methods the change needs; land, deploy and QA it on each stage |
 | `trackers/` | One adapter per tracker: Linear, Jira, GitHub Issues |
 | `skills/setup`, `skills/teardown` | The contract's two skills |
@@ -146,6 +147,8 @@ To remove it, or to switch delivery systems: `/pstack-rails:teardown`, then
 | `scripts/test_sync.py` | Drives `scripts/sync` against throwaway repos |
 | `scripts/graph` | Reads a ticket plan as JSON; prints its waves, depth, width and critical path, and flags a plan that is a chain |
 | `scripts/test_graph.py` | Drives `scripts/graph`: one case per flag and error, and properties on generated graphs |
+| `scripts/shape-check` | Reads a shaped project's plan as JSON and lists what it is missing; `--playbooks <dir>` lists each line of a playbook that builds |
+| `scripts/test_shape_check.py` | Drives `scripts/shape-check`: one case per finding, unreadable plan and bad argument |
 | `scripts/decide` | Appends a row to the decision log |
 | `scripts/review-verdict`, `scripts/test_review_verdict.py` | Records a review verdict with the change's patch-id; `check` says whether it still stands |
 | `scripts/contracts-match`, `scripts/test_contracts_match.py` | Picks blast-radius or normal review from `test-tiers.json` `contracts` and the changed files |
@@ -183,6 +186,7 @@ python3 hooks/test_premise_gate.py
 python3 hooks/test_pr_verification.py
 python3 scripts/test_sync.py
 python3 scripts/test_graph.py
+python3 scripts/test_shape_check.py
 python3 scripts/test_review_verdict.py
 python3 scripts/test_contracts_match.py
 python3 scripts/test_break_check.py

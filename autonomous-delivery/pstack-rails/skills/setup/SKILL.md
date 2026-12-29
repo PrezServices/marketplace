@@ -74,6 +74,12 @@ what it can't tell you, one question at a time:
   what exists. A logical status with no real match stays blank; tell the
   user. When the tracker's tools aren't connected, say which to connect and
   wait.
+- **Ready cue and planning alarm**, with an adapter only. Ask for the
+  `Ready cue`, the label that marks a ticket ready to build, or `none`. Then
+  ask for the `Planning alarm`, an amount in USD or `none`. Write the
+  `One yes` and `Approver` lines with the template's values, without asking.
+  On a re-run, add the lines an older config lacks and show them. With the
+  adapter `none`, drop all of these lines and the table that explains them.
 - **Delivery.** Who merges and who triggers deploys: `session` or `user`,
   one question each. Then the stage table, read from each repo and not
   asked: the deploy workflows and their triggers, the environments
