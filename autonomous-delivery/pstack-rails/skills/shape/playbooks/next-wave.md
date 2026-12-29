@@ -66,7 +66,8 @@ ticket before the yes. A missing north star table is not a conflict.
 6. On the yes, apply the verdicts in the tracker, complete each ticket of
    the wave through `create-task`, and hand each one over (`../SKILL.md`,
    "Handing over"): the `ready` status and the ready cue in the same step
-   (such as Todo and `ready-for-dev`).
+   (such as Todo and `ready-for-dev`). A person's `setup` ticket is not
+   handed over.
 7. **Update the big picture text first**, then redraw the diagram from it,
    then the project description's cut (its `## Waves` section, from
    `scripts/graph`) and the person's steps. A project with no north star
@@ -75,8 +76,8 @@ ticket before the yes. A missing north star table is not a conflict.
 
 Done when the open blockers in the tracker, each open ticket's
 `**Blocked by**` list, the project description and the diagram say the same
-thing, and every ticket of the wave either carries the ready cue or waits on
-a named answer from the person.
+thing, and every ticket of the wave carries the ready cue, is a person's
+`setup` ticket, or waits on a named answer from the person.
 
 **Reply:** what landed, each verdict, what now carries the ready cue, what
 waits on the person, and what was spent against the target.
