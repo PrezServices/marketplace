@@ -1,0 +1,36 @@
+# Change
+
+**You own the commitment, not the design.** This playbook writes no code and
+opens no branch. It ends with one ticket that carries the ready cue.
+
+Use it for one known change to something that exists: copy, a fix, a small
+feature, a setting.
+
+**Target:** 1 to 3 USD. No review panel and no whiteboard.
+
+1. **Check it is one ticket.** Move to `system`, and say so, when the work
+   needs three or more tickets each with its own goals and criteria, when
+   its slices meet at a contract or schema that needs an owner, or when you
+   are about to number titles. Slices that share this ticket's criteria
+   stay here as sub-tasks.
+2. **Write the commitment**: Goals, Non-goals and Acceptance criteria, by
+   `create-task`'s rules and `../ticket-rules.md` (logic in the service, one
+   repo, criteria the builder can check, no GitHub Actions checks or crons).
+   In a shaped project, name the north star criterion the change advances.
+   When it advances none, say so at the checkpoint.
+3. **Add a small diagram only when the change wires two or more parts
+   together.** A change inside one unit has none.
+4. **Offer a design review** when a trigger in `system.md` applies. The offer
+   goes in the one checkpoint. Only a review the person accepts adds a yes.
+5. **The one checkpoint**: what level 0 found, then the commitment, on one
+   page. This is the only yes a change needs.
+6. On the yes, write the ticket in full through `create-task`, as that
+   skill stands, and hand it over (`../SKILL.md`, "Handing over"): the
+   `ready` status and the ready cue in the same step (such as Todo and
+   `ready-for-dev`).
+   A ticket filed into a shaped project is
+   then added to its plan by `next-wave.md`, step 7. That asks for no second
+   yes unless it stops the wave being routine.
+
+**Reply:** the ticket's key, what it commits to, and what was spent against
+the target.

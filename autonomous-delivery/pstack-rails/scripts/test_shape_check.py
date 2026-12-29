@@ -149,6 +149,8 @@ CASES = [
               "builds: {dir}/b.md:3", "builds: {dir}/playbooks/a.md:1"),
     playbooks("only Markdown files are read", {"a.md": "Writes no code.\n", "a.txt": "git push\n"}),
     playbooks("a word that only ends like a command does not build", {"a.md": "legit push back\n"}),
+    Row("the plugin's own shape skill builds nothing",
+        args=("--playbooks", os.path.join(os.path.dirname(HERE), "skills", "shape"))),
 ]
 
 
