@@ -29,7 +29,9 @@ ticket, and about 3 USD for a design review.
    does and whether it exists, what flows between the parts, and what is
    outside the project.
 4. Draw the diagram from that text: a block per part, an arrow per flow,
-   existing parts marked. At most twelve blocks.
+   existing parts marked. At most twelve blocks. It is a Claude Whiteboard
+   when the session can make one, else ASCII in a fenced block in the big
+   picture text. The project has this one diagram (`../levels.md`, rule 4).
 5. Checkpoint. Ask what the person would change in the picture, and each
    question whose answer would change the cut.
 
@@ -68,12 +70,18 @@ ticket, and about 3 USD for a design review.
    items numbered in order, the one-line list, the person's steps, and each
    finding with what was done about it.
 
-On the yes, write the project description: north star, big picture text,
-links, the cut and the person's steps, laid out as `../plan.md` shows. Then
-file each later item as a **stub** through `create-task`: Goals, Non-goals,
-Acceptance criteria, its criterion and its `**Blocked by**` list. A stub has
-no ready cue. It is there for order and guidance, and is reassessed when its
-turn comes.
+On the yes, create the project (the adapter's container), or reuse the open
+one named. Write its description: north star, big picture text, links, the
+cut and the person's steps, laid out as `../plan.md` shows. Then file each
+later item as a **stub** through `create-task`: Problem statement, Context
+(with its criterion and its `**Blocked by**` list), Goals, Non-goals and
+Acceptance criteria, with "Design when its turn comes" as its Functional
+requirements. A stub has no ready cue. It is there for order and guidance,
+and is reassessed when its turn comes.
+
+When tickets get tracker keys, here and at level 3, replace the short labels
+in the plan, the description and the diagram. The description's **Waves**
+takes the output of a last run of `scripts/graph`.
 
 ## Level 3: the wave
 
@@ -88,9 +96,10 @@ turn comes.
 3. Offer a design review for a ticket that meets a trigger below.
 4. Checkpoint.
 5. On the yes, write each ticket in full through `create-task`, as that
-   skill stands, and hand it over (`../SKILL.md`, "Handing over"): the
-   `ready` status and the ready cue in the same step (such as Todo and
-   `ready-for-dev`). "implement <KEY>" builds it.
+   skill stands. Hand over each build ticket and Question (`../SKILL.md`,
+   "Handing over"): the `ready` status and the ready cue in the same step
+   (such as Todo and `ready-for-dev`). "implement <KEY>" builds it. A `setup`
+   ticket is not handed over.
 
 Later waves run `next-wave.md`, which takes one yes while they are routine.
 

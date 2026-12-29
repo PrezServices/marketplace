@@ -97,6 +97,10 @@ Hand over only a ticket that `create-task` wrote in full and whose
 commitment has the person's yes. Never a stub: it stays in `backlog` with no
 cue.
 
+A `setup` ticket and the human QA pass ticket are a person's work: never hand
+one over and never give it the cue. A `setup` ticket may still move to the
+`ready` status when the person can start it.
+
 Before every checkpoint from level 2 down, run
 `"${CLAUDE_PLUGIN_ROOT}/scripts/graph" < plan.json` and
 `"${CLAUDE_PLUGIN_ROOT}/scripts/shape-check" < plan.json`, and include what

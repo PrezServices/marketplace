@@ -119,8 +119,9 @@ marketplace lists as a pointer to Cursor's repo (`cursor/plugins`,
 Start Claude there and run `/pstack-rails:setup`. It runs pstack's own setup
 (models and budget per role) as one of its steps, so there's one setup, not
 two. It also maps your tracker's statuses, writes `.pstack-rails/config.md`,
-and opens a PR. From the next session on, file work with
-`/pstack-rails:create-task` and start it with "implement <KEY>".
+and opens a PR. From the next session on, take an idea to tickets with
+`/pstack-rails:shape` or file work with `/pstack-rails:create-task`, and start
+it with "implement <KEY>".
 
 To remove it, or to switch delivery systems: `/pstack-rails:teardown`, then
 `claude plugin uninstall pstack-rails@prezservices --scope project` and

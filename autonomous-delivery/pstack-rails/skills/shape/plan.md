@@ -60,17 +60,21 @@ Every `scripts/shape-check` finding is fixed before the checkpoint.
 ## The project description
 
 The adapter says where it goes (a Linear Project's description, a Jira
-Epic's, a GitHub parent issue's). An update sends all of it.
+Epic's, a GitHub parent issue's). An update sends all of it. When the adapter
+cannot write to the container, put it in a ticket titled "<project>: plan" in
+the container, and say so.
 
 ```
 <the problem and the outcome, in three to five sentences>
 
-Big picture: <diagram link>
+Big picture: <diagram link, when it is a whiteboard>
 
 ## North star
 
 | # | Criterion | Measure | Baseline | Target | Guardrail | Proven by |
 | --- | --- | --- | --- | --- | --- | --- |
+
+By <YYYY-MM-DD>, if <test> is not true, stop or change direction.
 
 ## Big picture
 
@@ -89,6 +93,9 @@ Big picture: <diagram link>
 
 <each setup ticket, each decision, and the human QA pass>
 ```
+
+The line under the north star table is the kill line. It is optional, and
+present only when there is one.
 
 The `## Waves` heading is never renamed: `create-task`, `curate-task` and
 `ship-task` know a planned project by it. A **Premises** or **Kill line**

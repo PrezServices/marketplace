@@ -111,5 +111,6 @@ Commit on a branch, staging by path (`.pstack-rails/`, `.claude/settings.json`,
 `.gitignore`, `.gitmodules`),
 and open a PR on the workspace repo. Then tell the user, in three lines: what
 was written, that the rails and the model choices apply from the next
-session, and that work starts with `/pstack-rails:create-task` or
-"implement <KEY>", or, with no tracker, with `/pstack:poteto-mode`.
+session, and that work starts with `/pstack-rails:shape` for an idea,
+`/pstack-rails:create-task` or "implement <KEY>", or, with no tracker, with
+`/pstack:poteto-mode`.
