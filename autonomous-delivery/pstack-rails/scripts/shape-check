@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Usage: shape-check < plan.json
+       shape-check --playbooks <dir>
+Reads the JSON plan of skills/shape/plan.md and lists what it is missing:
+
+  {"criteria": [{"id": "C1", "measure": "...", "guardrail": "..."}],
+   "tickets": [{"key": "A", "kind": "feature", "criterion": "C1", "stub": false, "ready": true,
+                "blockedBy": [{"key": "B", "artifact": "deploy path"}]}]}
+
+A missing `blockedBy` is empty. Other fields are ignored, so scripts/graph reads the same plan. A plan with no
+`criteria` key skips the first three findings below.
+
+With --playbooks it reads no plan. It reads every Markdown file under <dir> for a command in BUILD_COMMANDS.
+
+Prints `findings: none`, or `findings:` and one finding per line, in this order:
+
+  no criterion: <key>                    the ticket names no id in `criteria`; EXEMPT_KINDS need none
+  no measure: <id>                       the criterion's measure is missing or blank
+  no guardrail: <id>                     the criterion's guardrail is missing or blank
+  ready stub: <key>                      `stub` and `ready` are both true
+  no artifact: <key> waits on <blocker>  the blocker has no artifact, or a blank one
+  builds: <file>:<line>                  only with --playbooks
+
+Exit: 0 no findings; 1 one or more findings; 2 a plan it cannot read or a bad argument, with nothing on stdout
+and `shape-check: <reason>` on stderr.
+"""
+import json
+import os
+import re
+import sys
+
+EXEMPT_KINDS = ("setup", "docs")
+BUILD_COMMANDS = ("git worktree", "git checkout", "git switch", "git commit", "git push", "gh pr create", "gh pr merge")
+BUILDS = re.compile(r"\b(?:" + "|".join(BUILD_COMMANDS) + ")")
+
+
+class Unreadable(Exception):
+    pass
+
+
+def natural(key):
+    parts = re.split(r"(\d+)", key)
+    return [int(part) if index % 2 else part for index, part in enumerate(parts)], key
+
+
+def named_rows(data, name, field):
+    rows = data[name]
+    if not isinstance(rows, list):
+        raise Unreadable(f"{name} is not a list")
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict) or not isinstance(row.get(field), str):
+            raise Unreadable(f"{name}[{index}] is not an object with a string {field}")
+    return sorted(rows, key=lambda row: natural(row[field]))
+
+
+def read_plan(raw):
+    """(tickets, criteria), each in natural order of its key or id. criteria is None when the plan has no such key."""
+    try:
+        data = json.loads(raw)
+    except (ValueError, RecursionError) as error:
+        raise Unreadable(f"not JSON: {error}")
+    if not isinstance(data, dict):
+        raise Unreadable("the plan is not an object")
+    if "tickets" not in data:
+        raise Unreadable("the plan has no tickets list")
+    tickets = named_rows(data, "tickets", "key")
+    criteria = named_rows(data, "criteria", "id") if "criteria" in data else None
+    for ticket in tickets:
+        entries = ticket.get("blockedBy", [])
+        if not isinstance(entries, list) or not all(
+                isinstance(entry, dict) and isinstance(entry.get("key"), str) for entry in entries):
+            raise Unreadable(f"ticket {ticket['key']}: blockedBy is not a list of objects with a string key")
+        for field in ("stub", "ready"):
+            if not isinstance(ticket.get(field, False), bool):
+                raise Unreadable(f"ticket {ticket['key']}: {field} is not true or false")
+    return tickets, criteria
+
+
+def blank(value):
+    return not (isinstance(value, str) and value.strip())
+
+
+def plan_findings(tickets, criteria):
+    found = []
+    if criteria is not None:
+        ids = [criterion["id"] for criterion in criteria]
+        found += [f"no criterion: {ticket['key']}" for ticket in tickets
+                  if ticket.get("kind") not in EXEMPT_KINDS and ticket.get("criterion") not in ids]
+        found += [f"no {field}: {criterion['id']}" for field in ("measure", "guardrail")
+                  for criterion in criteria if blank(criterion.get(field))]
+    found += [f"ready stub: {ticket['key']}" for ticket in tickets if ticket.get("stub") and ticket.get("ready")]
+    unnamed = {(ticket["key"], entry["key"]) for ticket in tickets for entry in ticket.get("blockedBy", [])
+               if blank(entry.get("artifact"))}
+    found += [f"no artifact: {key} waits on {blocker}"
+              for key, blocker in sorted(unnamed, key=lambda pair: (natural(pair[0]), natural(pair[1])))]
+    return found
+
+
+def markdown_files(folder):
+    def refuse(error):
+        raise Unreadable(f"cannot read {error.filename}: {error.strerror}")
+
+    if not os.path.isdir(folder):
+        raise Unreadable(f"no such directory: {folder}")
+    paths = [os.path.join(root, name) for root, _, names in os.walk(folder, onerror=refuse)
+             for name in names if name.endswith(".md")]
+    if not paths:
+        raise Unreadable(f"no Markdown files under {folder}")
+    return sorted(paths, key=natural)
+
+
+def build_findings(folder):
+    found = []
+    for path in markdown_files(folder):
+        try:
+            with open(path, encoding="utf-8") as handle:
+                found += [f"builds: {path}:{number}" for number, line in enumerate(handle, 1) if BUILDS.search(line)]
+        except (OSError, UnicodeDecodeError) as error:
+            raise Unreadable(f"cannot read {path}: {error}")
+    return found
+
+
+def main(args):
+    try:
+        if not args:
+            found = plan_findings(*read_plan(sys.stdin.buffer.read()))
+        elif len(args) == 2 and args[0] == "--playbooks":
+            found = build_findings(args[1])
+        else:
+            raise Unreadable(f"bad arguments: {' '.join(args)} (takes none, or --playbooks <dir>)")
+    except Unreadable as problem:
+        print(f"shape-check: {problem}", file=sys.stderr)
+        return 2
+    print("\n".join(["findings:", *(f"  {finding}" for finding in found)]) if found else "findings: none")
+    return 1 if found else 0
+
+
+sys.exit(main(sys.argv[1:]))

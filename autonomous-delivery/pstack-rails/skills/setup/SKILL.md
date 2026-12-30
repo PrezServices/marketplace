@@ -74,6 +74,12 @@ what it can't tell you, one question at a time:
   what exists. A logical status with no real match stays blank; tell the
   user. When the tracker's tools aren't connected, say which to connect and
   wait.
+- **Ready cue and planning alarm**, with an adapter only. Ask for the
+  `Ready cue`, the label that marks a ticket ready to build, or `none`. Then
+  ask for the `Planning alarm`, an amount in USD or `none`. Write the
+  `One yes` and `Approver` lines with the template's values, without asking.
+  On a re-run, add the lines an older config lacks and show them. With the
+  adapter `none`, drop all of these lines and the table that explains them.
 - **Delivery.** Who merges and who triggers deploys: `session` or `user`,
   one question each. Then the stage table, read from each repo and not
   asked: the deploy workflows and their triggers, the environments
@@ -105,5 +111,6 @@ Commit on a branch, staging by path (`.pstack-rails/`, `.claude/settings.json`,
 `.gitignore`, `.gitmodules`),
 and open a PR on the workspace repo. Then tell the user, in three lines: what
 was written, that the rails and the model choices apply from the next
-session, and that work starts with `/pstack-rails:create-task` or
-"implement <KEY>", or, with no tracker, with `/pstack:poteto-mode`.
+session, and that work starts with `/pstack-rails:shape` for an idea,
+`/pstack-rails:create-task` or "implement <KEY>", or, with no tracker, with
+`/pstack:poteto-mode`.

@@ -62,6 +62,7 @@ links, comments. Stop, with one sentence to the user, when:
 | Status is `blocked` | what the blocking comment names |
 | Status is `in-progress` and another branch or PR for the key exists | it's already being worked; name the branch or PR, and offer to resume it |
 | **Goals** or **Acceptance criteria** is missing or empty | which one; offer to fill it in with `pstack-rails:create-task`. The other sections may be thin; pstack fills them in |
+| The config's `Ready cue` names a label (with `none` or no line, skip this row), and neither the ticket nor its parent carries it | it is not marked ready to build; name the cue, and offer to add it on the user's yes, or `pstack-rails:shape` when the ticket is a stub or still an idea |
 | A task with open sub-tasks | the work is in the sub-tasks; name each one that waits on nothing still open |
 | A ticket that blocks this one is not `done` | the blocker's key, and what this ticket waits for from it (its `**Blocked by**` line, when it has one) |
 

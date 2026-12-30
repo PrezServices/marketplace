@@ -7,8 +7,8 @@ description: >-
   criteria that are tests. Use when asked to file, write or open a ticket or
   issue, update one whose scope changed, slice one ticket into sub-tasks,
   or clean up a ticket that describes a design that no longer holds. To plan
-  work of three or more tickets use `pstack-rails:create-project`. To build a
-  filed ticket use `pstack-rails:implement-task`.
+  work of three or more tickets use `pstack-rails:shape`. To build a filed
+  ticket use `pstack-rails:implement-task`.
 ---
 
 # Writing a task
@@ -196,8 +196,8 @@ waits on another: the order someone thought of them is not a dependency.
 ## One ticket, or a project
 
 This skill writes one ticket. Hand the request to
-`${CLAUDE_PLUGIN_ROOT}/skills/create-project/SKILL.md`, and say that you did,
-when any of these holds:
+`${CLAUDE_PLUGIN_ROOT}/skills/shape/SKILL.md`, and say that you did, when any
+of these holds:
 
 - the work needs three or more tickets, each with its own goals and
   acceptance criteria. Slices that share this ticket's criteria stay here as
@@ -212,15 +212,22 @@ has a **Waves** section, the ticket joins that plan:
 - Each blocker goes in Context under `**Blocked by**`, one line per blocker:
   "<KEY>: <artifact>", the thing from that ticket this one cannot start
   without. A blocker you cannot name an artifact for is not a blocker.
-- Before filing, run step 11 of `create-project` with the new ticket in the
-  plan. A flag the ticket adds is shown to the user, and the ticket waits
-  for their answer.
-- After filing, finish step 11 in the same session, so the waves come back
-  redrawn, in the description and on the project's whiteboard, with the new
+- Before filing, run steps 1 to 5 of
+  `${CLAUDE_PLUGIN_ROOT}/skills/shape/playbooks/next-wave.md` with the new
+  ticket in the plan. A flag the ticket adds is shown to the user, and the
+  ticket waits for their answer. Its step 6 applies what a yes at step 5
+  agreed.
+- After filing, run its step 7 in the same session, so the waves come back
+  redrawn, in the description and on the project's diagram, with the new
   ticket in them. Show them.
-- A stub that `create-project` files for work behind a spike is the one
-  exception to the seven sections: its Functional requirements is the line
-  "Design after <KEY> lands", and it has no Tech decisions yet.
+- When `next-wave.md` or `system.md` is what called this skill, that run
+  already holds the plan: run none of those steps and start no second run.
+- A yes the person already gave this ticket in a `shape` checkpoint stands:
+  ask again only when the ticket stops the wave being routine.
+- A stub that `shape` files for later work is the one exception to the seven
+  sections: its Functional requirements is the line "Design when its turn
+  comes", it has no Tech decisions yet, and its Context names the north star
+  criterion it advances.
 
 ## Values, not shapes
 
@@ -258,22 +265,29 @@ contradicts it is a bug in the ticket.
 one repo or one area, and one whose area the session has already read. Start
 them once the work is known to be one ticket ("One ticket, or a project") and
 the repos are pulled, and before drafting. List the areas the ticket changes,
-then run the explorers as the **Explorers** part of step 1 of
-`${CLAUDE_PLUGIN_ROOT}/skills/create-project/SKILL.md` does: one per area, at
-least 1 and at most 3, each at `effort: high`. An area is a part of the code
-that the ticket changes and that has its own job, such as a module, a screen
-or a scheduled job. Count parts, not repos: a ticket that changes two parts of
-one repo has two areas, even when the repo is small. Code the ticket only
-reads or calls is not an area of its own: the explorer of the part that uses
-it covers it too. With more than three areas, start 3 and group the areas so
-that the 3 cover them all. They run once per run of this skill, so sub-tasks
-and a human QA pass ticket written in the same run reuse their facts. When the
-work turns out to be a project after they ran, hand their facts over with it:
-`create-project` uses them as its step 1 explorer facts and sends no others.
+then run the explorers: one per area, at least 1 and at most 3, all started in
+one message. An area is a part of the code that the ticket changes and that has
+its own job, such as a module, a screen or a scheduled job. Count parts, not
+repos: a ticket that changes two parts of one repo has two areas, even when the
+repo is small. Code the ticket only reads or calls is not an area of its own:
+the explorer of the part that uses it covers it too. With more than three
+areas, start 3 and group the areas so that the 3 cover them all.
 
-The one exception: called from `create-project`, including to complete a stub
-in its step 11, this skill starts none. It reuses the explorer facts the
-session has, and reads the rest itself.
+- Each is an `Explore` agent on the model of the `how explorer` line in the
+  project's `.claude/rules/pstack-models.md` (`sonnet` when the line is
+  missing), always at `effort: high`, whatever that line says. Its brief says
+  not to edit files.
+- It returns the existing helpers, contracts, rates and limits, each with a
+  path and line. What it looked for and did not find is listed as not found,
+  never guessed.
+
+They run once per run of this skill, so sub-tasks and a human QA pass ticket
+written in the same run reuse their facts. When the work turns out to be a
+project after they ran, hand their facts over to `shape` with it.
+
+The one exception: called from a `shape` playbook that already ran explorers
+over the ticket's area, this skill starts none. It reuses those facts, and
+reads the rest itself. Otherwise it starts its own.
 
 ## Before filing
 
@@ -298,8 +312,14 @@ waits for a yes. Updating a ticket the user asked you to update never waits.
    ticket, found by its title first, and the build ticket names that ticket in
    its Non-goals.
 
-A filed ticket is ready to build: "implement <KEY>" hands it to pstack
-through `pstack-rails:implement-task`.
+A filed ticket is ready to build once it carries the config's `Ready cue`,
+when there is one. Then "implement <KEY>" hands it to pstack through
+`pstack-rails:implement-task`. Where there is a cue, a person who asks to file
+and build the ticket in the same session has given that yes: set the status
+`ready` and the cue together. Otherwise the reply says the ticket has no cue
+yet and how to get it: their yes to adding it, or `pstack-rails:shape` while
+it is still an idea. Called from a `shape` playbook, its "Handing over" sets
+both instead.
 
 ## Writing prose
 

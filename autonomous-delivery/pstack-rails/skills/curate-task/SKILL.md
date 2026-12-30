@@ -122,8 +122,8 @@ not shapes, verified facts; the tracker's history keeps the old text):
 - **More than that** (three or more slices that need goals and acceptance
   criteria of their own, or slices that meet at a seam with no owner): don't
   slice. Hand the breakdown to
-  `${CLAUDE_PLUGIN_ROOT}/skills/create-project/SKILL.md` with pstack's
-  design as the brief, and say so.
+  `${CLAUDE_PLUGIN_ROOT}/skills/shape/SKILL.md` with pstack's design as
+  the brief, and say so.
 - **Blocked by**, in Context, when blockers remain: one line per blocker,
   "<KEY>: <artifact>".
 
@@ -145,16 +145,18 @@ Tell the user the same, in one line each.
 
 ## 6. Move it on
 
-- **Nothing open for the author**: transition to `ready`. When the workspace
-  maps no `ready` status, add the label `curated` instead (creating it once,
-  on the user's yes) and say so.
+- **Nothing open for the author**: transition to `ready` and, in the same
+  step, add the config's `Ready cue` label, when there is one. When the
+  workspace maps no `ready` status, add the label `curated` instead (creating
+  it once, on the user's yes), with the `Ready cue` in the same step, and say
+  so.
 - **Questions open**: leave it in `backlog`, assigned to the author. When
   they answer, apply the answers they accepted to the commitment and run this
   skill again. A blocker they agreed to remove loses its link and its
   `**Blocked by**` line, and in a planned project (a **Waves** section in the
-  container's description) step 11 of
-  `${CLAUDE_PLUGIN_ROOT}/skills/create-project/SKILL.md` runs after it; a re-run only redoes the design if the answers changed what
-  gets delivered.
+  container's description)
+  `${CLAUDE_PLUGIN_ROOT}/skills/shape/playbooks/next-wave.md` runs after it;
+  a re-run only redoes the design if the answers changed what gets delivered.
 
 Done when the ticket is `ready` (or `curated`) with all seven sections, or
 in `backlog` with one comment holding every open question.
