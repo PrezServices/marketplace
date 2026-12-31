@@ -507,6 +507,24 @@ def the_other_findings_are_told(base):
     for old, new, line in cases:
         write(world.root, f"{FOLDER}/facts.md", facts.replace(old, new, 1))
         problems += findings(world.run("check"), line)
+    # Two entries of one tracker ticket, whatever their kinds.
+    twice = facts.replace("File: full", "File: full\nKey: FIX-7", 1).replace(
+        "### B: Read the source roster page by page\n\nFile: full",
+        "### B: Read the source roster page by page\n\nFile: none\nKey: FIX-7")
+    write(world.root, f"{FOLDER}/facts.md", twice)
+    problems += findings(world.run("check"), "tickets A and B: both have Key: FIX-7")
+    # A person's ticket is never written as one that is handed over.
+    plan = read(world.root, f"{FOLDER}/plan.json")
+    data = json.loads(plan)
+    data["tickets"][0]["kind"] = "setup"
+    write(world.root, f"{FOLDER}/plan.json", json.dumps(data))
+    for kind in ("full", "stub"):
+        write(world.root, f"{FOLDER}/facts.md", facts.replace("File: full", f"File: {kind}", 1))
+        problems += findings(world.run("check"),
+                             'ticket A is setup in plan.json, a person\'s work: write "File: setup"')
+    write(world.root, f"{FOLDER}/facts.md", facts.replace("File: full", "File: setup", 1))
+    problems += want(world.run("check"), 0, "findings: none\n")
+    write(world.root, f"{FOLDER}/plan.json", plan)
     write(world.root, f"{FOLDER}/facts.md", facts + "\n" + entry_of(facts, "E"))
     problems += findings(world.run("check"), "ticket E: two entries")
     write(world.root, f"{FOLDER}/facts.md", facts + "\n### container: Extra\n\nFile: none\n")
@@ -539,15 +557,19 @@ def the_work_is_in_order(base):
                           "### E: Show the last sync run to an operator\n\nFile: none")
     part = entry_of(facts, "A").replace("### A: Roster record and store port", "### Q: Roster sync: human QA pass") \
         .replace("File: full", "File: pass")
-    sub = entry_of(facts, "A").replace("### A: Roster record and store port", "### S: A slice of the run") \
+    sub = entry_of(facts, "A").replace("### A: Roster record and store port", "### S1: The first slice") \
         .replace("File: full", "File: setup\nParent: D")
-    facts = facts.replace("## Tickets\n\n", f"## Tickets\n\n{part}{sub}")
+    # The plan has no row for either slice, so S2 takes its blocker from its own line.
+    then = sub.replace("### S1: The first slice", "### S2: The second slice") \
+        .replace("#### Known facts\n", "#### Known facts\n\n- **Blocked by** S1: the first slice\n")
+    facts = facts.replace("## Tickets\n\n", f"## Tickets\n\n{part}{then}{sub}")
     write(world.root, f"{FOLDER}/facts.md", facts)
     lines = work(world.run("start"))
     wanted = ["create A: Roster record and store port",  # first: every other one waits for it
               "update FIX-9 (C): Apply a batch of roster changes once",  # then the plan's order, C before B here
               "create B: Read the source roster page by page", "create D: Sync the roster every 15 minutes",
-              "create S: A slice of the run", "find, then create Q: Roster sync: human QA pass",
+              "create S1: The first slice", "create S2: The second slice",
+              "find, then create Q: Roster sync: human QA pass",
               "description: write it whole, after the tickets"]
     problems = [] if lines[:-1] == wanted else [f"the work is {lines}"]
 
@@ -560,10 +582,15 @@ def the_work_is_in_order(base):
     first = entry_of(facts, "A").replace("#### Known facts\n",
                                          "#### Known facts\n\n- **Blocked by** B: the reader\n")
     second = entry_of(facts, "B")
-    write(world.root, f"{FOLDER}/facts.md", f"{head}## Tickets\n\n{first}{second}")
+    # D names its blocker by the tracker key that C's entry gives, and comes before C.
+    fourth = entry_of(facts, "D").replace("#### Known facts\n",
+                                          "#### Known facts\n\n- **Blocked by** FIX-9: the writer\n")
+    third = entry_of(facts, "C").replace("File: full", "File: full\nKey: FIX-9")
+    write(world.root, f"{FOLDER}/facts.md", f"{head}## Tickets\n\n{first}{second}{fourth}{third}")
     lines = work(world.run("start"))
     wanted = ["create container: Roster sync", "create B: Read the source roster page by page",
-              "create A: Roster record and store port"]
+              "create A: Roster record and store port", "update FIX-9 (C): Apply a batch of roster changes once",
+              "create D: Sync the roster every 15 minutes"]
     problems += [] if lines[:-1] == wanted else [f"without a plan the work is {lines}"]
 
     # A cycle drops nothing: it is told and nothing is written.
@@ -677,6 +704,19 @@ def a_later_yes_updates_what_an_earlier_one_filed(base):
     plan = json.loads(world.run("plan").stdout)
     if [ticket["key"] for ticket in plan["tickets"]] != ["FIX-2", "FIX-3", "FIX-4", "FIX-5", "FIX-6", "F"]:
         problems.append(f"the plan lacks the earlier keys: {plan['tickets']}")
+    # A key that an earlier yes saved for another ticket is not this one's.
+    before = read(world.root, f"{FOLDER}/filed.json")
+    for key, name in (("FIX-3", "B"), ("FIX-P", "container")):
+        problems += want(world.run("key", "F", key), 1, "",
+                         (f"the key {key} is that of ticket {name}, saved under an earlier yes",))
+    if read(world.root, f"{FOLDER}/filed.json") != before:
+        problems.append("the key of another ticket was written")
+    # A pass ticket is found by its title, so it may take a key saved under another name.
+    with_pass = read(world.root, f"{FOLDER}/facts.md")
+    pass_entry = entry_of(with_pass, "F").replace("### F: ", "### P: ").replace("File: full", "File: pass")
+    write(world.root, f"{FOLDER}/facts.md", with_pass + "\n" + pass_entry)
+    problems += want(world.run("key", "P", "FIX-6"), 0, "filed P as FIX-6\n")
+    write(world.root, f"{FOLDER}/facts.md", with_pass)
     helper(world, world.root, tracker)
     if tracker.creates.count("Alert on a late run") != 1 or len(tracker.creates) != 7:
         problems.append(f"creates: {tracker.creates}")

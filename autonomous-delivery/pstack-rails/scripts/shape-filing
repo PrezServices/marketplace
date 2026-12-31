@@ -26,10 +26,12 @@ written: the stamp hashes them.
   no Big picture
   ticket <t> has no entry in facts.md                         for each ticket of plan.json
   ticket <t>: two entries
+  tickets <t> and <u>: both have Key: <KEY>
   ticket container: the name is reserved
   ticket <t>: no title                                        this and what follows, not for `File: none`
   ticket <t>: File is not one of full, stub, setup, pass, none
   ticket <t>: no <Criterion|Goals|Non-goals|Acceptance criteria|Paths|Known facts>
+  ticket <t> is setup in plan.json, a person's work: write "File: setup"     its File: is full or stub
   ticket <t> was filed as <KEY> under an earlier yes: give it "Key: <KEY>", or another name
   ticket <KEY> is in the tracker: give it "Key: <KEY>"       its name is a key filed under an earlier yes
   the container was created as <KEY> under an earlier yes: write "Container: <KEY>"
@@ -55,7 +57,9 @@ wait for them and the human QA pass last:
 
 `key` saves a ticket's key, prints `filed <ticket> as <KEY>`, records the cost row and saves. It writes nothing
 without a logged yes and a `start`, for a ticket there is nothing to file for, for a ticket that has another key,
-or for a key another ticket has. The same key again only saves.
+or for a key another ticket has. A key that an earlier yes saved under another name is another ticket's, unless the
+entry's own Key: line names it or the entry is `File: pass`, which is found by its title. The same key again only
+saves.
 
 `plan` prints plan.json with each ticket's key and each blocker's replaced by its tracker key where one is known:
 this yes's, else the entry's Key: line, else an earlier yes's. It is what scripts/graph reads.
@@ -309,11 +313,12 @@ def facts_findings(shape, facts, plan):
         found += [f"Cost row: {refused}"] if refused else []
     found += [f"no {name}" for name in ("North star", "Big picture") if name not in facts.sections]
     planned = [ticket["key"] for ticket in plan["tickets"]] if plan else []
+    person = {ticket["key"] for ticket in plan["tickets"] if ticket.get("kind") == "setup"} if plan else set()
     found += [f"ticket {name} has no entry in facts.md" for name in planned if not facts.entry(name)]
 
     filed = read_filed(shape)
     earlier = keys_of_earlier_yeses(filed, current(shape)) if filed else {}
-    seen = set()
+    seen, keyed = set(), {}
     for entry in facts.entries:
         name = entry.name
         if name in seen:
@@ -321,6 +326,8 @@ def facts_findings(shape, facts, plan):
         seen.add(name)
         if name == CONTAINER:
             found.append(f"ticket {name}: the name is reserved")
+        if entry.key and keyed.setdefault(entry.key, name) != name:
+            found.append(f"tickets {keyed[entry.key]} and {name}: both have Key: {entry.key}")
         if entry.kind == "none":
             continue
         if not entry.title:
@@ -330,6 +337,8 @@ def facts_findings(shape, facts, plan):
         if not entry.fields.get("Criterion"):
             found.append(f"ticket {name}: no Criterion")
         found += [f"ticket {name}: no {part}" for part in PARTS if part not in entry.parts]
+        if name in person and entry.kind in ("full", "stub"):
+            found.append(f'ticket {name} is setup in plan.json, a person\'s work: write "File: setup"')
         if name in earlier and not entry.key:
             found.append(f'ticket {name} was filed as {earlier[name]} under an earlier yes: '
                          f'give it "Key: {earlier[name]}", or another name')
@@ -357,8 +366,9 @@ def filing_order(shape, facts, plan):
     names.update({entry.key: entry.name for entry in entries if entry.key})
     names.update({entry.name: entry.name for entry in entries})
     waits = {entry.name: [entry.fields.get("Parent")] for entry in entries}
+    rows = {ticket["key"] for ticket in plan["tickets"]} if plan else set()
     for entry in entries:
-        if not plan:
+        if entry.name not in rows:  # a ticket of the plan takes its blockers from the plan
             waits[entry.name] += entry.blockers
     for ticket in plan["tickets"] if plan else []:
         waits.setdefault(ticket["key"], []).extend(blocker["key"] for blocker in ticket.get("blockedBy", []))
@@ -471,7 +481,7 @@ def start(shape, args):
     return 0
 
 
-def key_refusal(facts, group, ticket, key):
+def key_refusal(facts, filed, checked, ticket, key):
     """Why `key` cannot be saved for `ticket`, or None."""
     if not key or any(char in key for char in "\t\r\n"):
         return "the key is blank or holds a tab or a newline"
@@ -481,6 +491,7 @@ def key_refusal(facts, group, ticket, key):
             return "facts.md has no container to create"
     elif not entry or entry.kind not in FILE_KINDS:
         return f"facts.md has no ticket {ticket} to file"
+    group = filed[checked]
     own = group["keys"].get(ticket) or (entry.key if entry else None)
     if own and own != key:
         return f"ticket {ticket} already has the key {own}"
@@ -488,6 +499,12 @@ def key_refusal(facts, group, ticket, key):
               **{saved: name for name, saved in group["keys"].items()}}
     if others.get(key, ticket) != ticket:
         return f"the key {key} is that of ticket {others[key]}"
+    if entry and (entry.key == key or entry.kind == "pass"):
+        return None
+    for yes, earlier in filed.items():
+        for name, saved in earlier["keys"].items():
+            if yes != checked and saved == key and name != ticket:
+                return f"the key {key} is that of ticket {name}, saved under an earlier yes"
     return None
 
 
@@ -498,12 +515,12 @@ def key(shape, args):
     facts = read_facts(shape)
     if facts is None:
         raise Refused("no facts.md")
-    filed = read_filed(shape)
-    group = filed.get(current(shape), {})
+    filed, checked = read_filed(shape), current(shape)
+    group = filed.get(checked, {})
     if "started" not in group:
         raise Refused("this yes has no start: run shape-filing start first")
     ticket, value = args.ticket, args.key.strip(" ")
-    refused = key_refusal(facts, group, ticket, value)
+    refused = key_refusal(facts, filed, checked, ticket, value)
     if refused:
         raise Refused(refused)
     group["keys"][ticket] = value
