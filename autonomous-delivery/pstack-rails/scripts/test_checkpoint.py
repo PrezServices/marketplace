@@ -330,6 +330,12 @@ def empty_before(name, block):
     return Row(name, change(block), found=["empty diagram: before"])
 
 
+def hidden_mermaid(name, block, line):
+    """A mermaid fence under a row that may have none."""
+    return Row(f"a mermaid fence {name} is seen", complete("Question:", text=document(row_of("Question:")[0], block)),
+               found=[f"diagram not allowed: mermaid fence at line {line}"])
+
+
 PARSING_ROWS = [
     before_is("a directive, a comment and front matter come before the type",
               "---\ntitle: Now\n---\n%%{init: {\n 'theme': 'dark'\n}}%%\n%% why\n\nflowchart LR\n  A --> B"),
@@ -395,6 +401,31 @@ PARSING_ROWS = [
         complete(review={"findings": [{"title": "a", "answer": "rejected", "reason": "r"},
                                       {"title": "b", "answer": "open", "reason": "r"}]})),
     Row("a review with no findings", complete(review={"findings": []})),
+    *[hidden_mermaid(name, block, line) for name, block, line in (
+        ("in a quote", "> ```mermaid\n> flowchart LR\n>   Ann --> Store\n> ```\n", 3),
+        ("indented under a list item", "- item\n\n    ```mermaid\n    flowchart LR\n    ```\n", 5),
+        ("opened on a list marker", "- ```mermaid\n  flowchart LR\n  ```\n", 3),
+        ("tagged Mermaid", fence(body("context"), "Mermaid"), 3),
+        ("after a list fence that its item left open", "- ```sh\n  ls\n\n" + fence(body("context")), 6),
+        ("after an indented fence that was left open", "    ```\n\n" + fence(body("context")), 5),
+        ("after a comment, at its own line number", "<!--\nnote\n-->\n" + fence(body("context")), 6))],
+    Row("a list item's fence closes and swallows nothing",
+        change(diagram("before"), AFTER + "\n- ```sh\n  ls\n  ```\n")),
+    Row("a fence left open in a quote ends with the quote", change(diagram("before"), AFTER + "\n> ```sh\n> ls\n")),
+    Row("a required diagram in a quote is read",
+        change("### Diagram: before\n\n> ```mermaid\n> flowchart LR\n>   Ann --> Store\n> ```\n")),
+    Row("everything inside an HTML comment does not count",
+        complete(text=f"{CHANGE}\n\n<!--\n" + "".join(diagram(name, "flowchart LR\n  Ann --- Store")
+                                                      for name in ("before", "after")) + lines() + "-->\n"),
+        found=["missing diagram: before", "missing diagram: after", *[f"missing line: {line}" for line in LINES]]),
+    Row("required lines inside an HTML comment do not count",
+        complete(text=f"{CHANGE}\n\n{diagram('before')}\n{AFTER}\n  <!--\n{lines()}-->\n"),
+        found=[f"missing line: {line}" for line in LINES]),
+    Row("a comment opened mid-line hides nothing", change(diagram("before"), AFTER + "\nWrite `<!--` to hide.\n")),
+    Row("a comment closed on its own line hides nothing more", change(diagram("before"), AFTER + "\n<!-- note -->\n")),
+    *[Row(f"a first line like {first!r} matches no row", complete(text=document(first)),
+          found=[f'first line matches no row: "{first}"'])
+      for first in ("My Change: x", "Level 0 agree")],
 ]
 
 
@@ -422,6 +453,11 @@ REVIEWER_ROWS = [
     agent("a handback that failed", handed_back(is_error=True), NO_REPORT),
     agent("an end of turn with no text", started() + [reply("m2", THINKING, "end_turn")], NO_REPORT),
     agent("an end of turn with blank text", started() + [reply("m2", text(" \n"), "end_turn")], NO_REPORT),
+    agent("text beside a tool call is not an end of turn",
+          started() + [reply("m2", text("Reading on."), "tool_use"), reply("m2", call("t3"), "tool_use")], NO_REPORT),
+    agent("an API error for a last message",
+          started() + [reply("m2", text("API Error: 529"), "stop_sequence")], NO_REPORT),
+    agent("a meta row before the prompt is not the prompt", [ATTACHMENT, REMINDER, *ended_with_text()[1:]]),
     agent("text followed by more work", ended_with_text() + [reply("m3", call("t3"), "tool_use")], NO_REPORT),
     agent("one message over two lines, the stop reason on the other one",
           started() + [reply("m2", text("Done."), None), reply("m2", THINKING, "end_turn")]),
@@ -473,6 +509,27 @@ UNREADABLE_ROWS = [
     Row("a required plan.json shape-check cannot read", complete("Level 2:", plan="[]"),
         err="plan.json: the plan is not an object"),
     Row("exit 2 writes no stamp", complete(review="[]"), err="review.json: not an object", seeded=False),
+]
+
+
+def stubbed(name, key, printed, **env):
+    plan = json.dumps({"tickets": [{"key": key, "stub": True, "ready": True}]})
+    return Row(name, complete("Level 2:", plan=plan), found=[f"plan: ready stub: {printed}"], env=env)
+
+
+ASCII = {"PYTHONIOENCODING": "ascii"}
+
+PRINTING_ROWS = [
+    stubbed("a plan finding with a lone surrogate is printed escaped", "\ud800", r"\ud800"),
+    stubbed("a plan finding an ASCII stdout cannot hold is still a finding", "\u00e9", r"\xe9", **ASCII),
+    Row("a title with a lone surrogate is printed escaped",
+        complete(review={"findings": [{"title": "\ud800"}]}), found=[r"finding not answered: \ud800"]),
+    Row("a title an ASCII stdout cannot hold is printed escaped",
+        complete(review={"findings": [{"title": "\u00e9"}]}), found=[r"finding not answered: \xe9"], env=ASCII),
+    Row("a reviewer id with a lone surrogate is printed escaped",
+        complete(review={"reviewers": ["\ud800"]}), found=[rf"reviewer \ud800: {NO_TRANSCRIPT}"]),
+    Row("a reviewed first line with a lone surrogate is printed escaped",
+        complete(review={"checkpoint": "\ud800"}), found=[r'review is of another first line: "\ud800"']),
 ]
 
 
@@ -676,6 +733,33 @@ def log_refuses_a_stamp_it_cannot_read(base):
     return problems
 
 
+def a_crash_of_shape_check_is_not_a_clean_plan(base):
+    plan = json.dumps({"tickets": [{"key": "A" + "1" * 5000}]})
+    space = Workspace(base, complete("Level 2:", plan=plan))
+    done = space.run("check", space.folder)
+    # The reason is Python's own last line, whose words differ between versions.
+    problems = [] if (done.returncode, done.stdout) == (2, "") else [f"exit {done.returncode}, stdout {done.stdout!r}"]
+    if not done.stderr.startswith("checkpoint: plan.json: ValueError: ") or done.stderr.count("\n") != 1:
+        problems.append(f"stderr {done.stderr!r}")
+    if os.path.exists(space.path("stamp.json")):
+        problems.append("a stamp was written")
+    return problems
+
+
+def log_appends_under_a_crlf_header(base):
+    header = HEADER.replace("\n", "\r\n")
+    return logged(checked_space(base, before=header), before=header)
+
+
+def log_prints_a_path_an_ascii_stdout_cannot_hold(base):
+    space = checked_space(os.path.join(base, "\u00e9"))
+    done = space.run("log", space.folder, *flags_of(), PYTHONIOENCODING="ascii")
+    problems = compare(done, 0, out=f"logged Change (yes) in {space.log}\n".replace("\u00e9", r"\xe9"))
+    if (contents(space.log) or "").count("\n") != 2:
+        problems.append(f"log {contents(space.log)!r}, want the header and one row")
+    return problems
+
+
 def the_readme_lists_this_test(base):
     tests = contents(README).split("\n## Tests\n")[1].split("```")[1].splitlines()
     return [] if "python3 scripts/test_checkpoint.py" in tests else ["the README's test list does not name this file"]
@@ -688,10 +772,11 @@ FUNCTIONS = [
     log_keeps_each_cell_on_one_line, log_works_with_no_review_and_no_config,
     log_writes_the_header_into_an_empty_file, log_does_not_glue_a_row_to_an_unfinished_line,
     log_refuses_another_header, log_refuses_text_changed_since_the_stamp, log_needs_a_stamp,
-    log_refuses_a_stamp_it_cannot_read, the_readme_lists_this_test,
+    log_refuses_a_stamp_it_cannot_read, a_crash_of_shape_check_is_not_a_clean_plan, log_appends_under_a_crlf_header,
+    log_prints_a_path_an_ascii_stdout_cannot_hold, the_readme_lists_this_test,
 ]
 
-ROWS = [*playbook_rows(), *diagram_rows(), *PARSING_ROWS, *REVIEWER_ROWS, *UNREADABLE_ROWS]
+ROWS = [*playbook_rows(), *diagram_rows(), *PARSING_ROWS, *REVIEWER_ROWS, *UNREADABLE_ROWS, *PRINTING_ROWS]
 CASES = ([(row.name, lambda base, row=row: check_row(row, base)) for row in ROWS]
          + [(function.__name__.replace("_", " "), function) for function in FUNCTIONS])
 
