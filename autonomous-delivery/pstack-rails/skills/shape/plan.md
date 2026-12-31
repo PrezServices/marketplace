@@ -21,8 +21,10 @@ each time:
 ```
 
 - `key` is a short label, or the tracker key in a plan rebuilt from the
-  tracker. Filing leaves the labels as they are: `filed.json` holds the key of
-  each, and `scripts/shape-filing plan <folder>` prints the plan with them.
+  tracker. Filing leaves a plan's labels as they are: `filed.json` holds the
+  key of each, and `scripts/shape-filing plan <folder>` prints the plan with
+  them. A description written after other filing comes from a plan rebuilt
+  from the tracker (`playbooks/next-wave.md`, step 7).
 - `stub` is true while the ticket is commitment only. `ready` is true when
   the tracker shows the ready cue on it.
 - Leave `criteria` and each `criterion` out for a project with no north star

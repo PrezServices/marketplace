@@ -593,14 +593,88 @@ def the_facts_template_is_what_the_script_reads(base):
                             "<" + " | ".join(shape_filing.KINDS) + ">")
 
 
+def step(playbook, number):
+    """The text of one numbered step of a playbook, its blanks collapsed."""
+    return flat(read(PLAYBOOKS, playbook).split(f"\n{number}. ")[1].split(f"\n{number + 1}. ")[0])
+
+
+def cells(text, first):
+    """The cells of the one table row of `text` that starts with the cell `first`."""
+    rows = [line for line in text.split("\n") if line.startswith(f"| {first} |")]
+    return [cell.strip() for cell in rows[0].strip("|").split("|")] if len(rows) == 1 else []
+
+
+def the_file_table_sets_the_same_status_and_label_in_both_files(base):
+    skill, filing = read(PLUGIN, "skills", "create-task", "SKILL.md"), read(SHAPE, "filing.md")
+    unblocked = "`ready` when nothing blocks it, else `backlog`"
+    problems = []
+    for kind, status, label, both in (("full", "`ready`", "the `Ready cue`", "`ready` and the `Ready cue`"),
+                                      ("stub", "`backlog`", "none", "`backlog`, no cue"),
+                                      ("setup", unblocked, "none", f"{unblocked}; no cue"),
+                                      ("pass", "`backlog`", "the `Human QA label`",
+                                       "`backlog` and the `Human QA label`")):
+        for name, got, want in (("create-task", cells(skill, f"`{kind}`")[2:], [status, label]),
+                                ("filing.md", cells(filing, f"`{kind}`")[2:], [both])):
+            problems += [] if got == want else [f"{name}'s {kind} row sets {got}, want {want}"]
+    return problems
+
+
+def filing_mode_looks_a_ticket_up_before_it_creates_one(base):
+    skill = read(PLUGIN, "skills", "create-task", "SKILL.md")
+    found = " ".join(cells(skill, "`find, then create <ticket>: <title>`")[1:])
+    problems = holds(found, "One with exactly that title, or one the line gives after `or:`",
+                     "is this ticket: set what it lacks. Else create it")
+    update = cells(skill, "`update <KEY> (<ticket>): <title>`")[1:]
+    if update != ["Send the whole body and the fields once"]:
+        problems.append(f"the update row says {update}")
+    return problems
+
+
+def each_wave_writes_the_persons_and_pass_entries(base):
+    level_3 = section(os.path.join("playbooks", "system.md"), "Level 3: the wave")
+    all_levels = section(os.path.join("playbooks", "system.md"), "One checkpoint for all levels")
+    wave = step("next-wave.md", 5)
+    problems = holds(level_3, "Each is a `File: full` entry", "Every other entry is `File: none`")
+    for passage in (level_3, all_levels, wave):
+        problems += holds(passage, "a person's ticket is `File: setup`")
+    for passage in (level_3, all_levels, wave, step("change.md", 2), step("question.md", 4)):
+        problems += holds(passage, "`File: pass`")
+    return problems
+
+
+def a_change_keeps_its_facts_to_itself(base):
+    problems = holds(step("change.md", 2), "to a temporary file", "its own shape folder", "no `plan.json`",
+                     "one for the ticket and one for each sub-task")
+    return problems + holds(step("next-wave.md", 7), "rebuild the plan from the tracker",
+                            "no short label reaches **Waves**")
+
+
+def a_later_session_goes_on_from_origins_branch(base):
+    problems = []
+    for text in (section("filing.md", FILING), section("SKILL.md", "Landing the shape")):
+        problems += holds(text, "looks for the branch on origin that last changed `<folder>`",
+                          "keys or rows that `main` lacks", "at origin's commit",
+                          "Only when it holds nothing `main` lacks")
+    problems += holds(flat(read(SHAPE, "filing.md")), "before a new checkpoint, look in the tracker",
+                      "give each its `Key:`")
+    return problems + holds(section("filing.md", FILING), "`finished: no` means the run stopped")
+
+
 def create_task_has_a_filing_mode(base):
     text = section(os.path.join("..", "create-task", "SKILL.md"), "Filing mode")
-    return holds(text, "shape-filing\" start <folder>`", "create nothing", "With no shape folder, none of this",
+    done = 'shape-filing" done <folder>'
+    problems = holds(text, done, "**Read back once**")
+    if not problems and text.index(done) < text.index("**Read back once**"):
+        problems.append("`done` comes before the read-back")
+    problems += holds(section("SKILL.md", "Scripts"), done)
+    return problems + holds(text, "shape-filing\" start <folder>`", "create nothing", "With no shape folder, none of this",
                  "start no explorer and no helper", "**No second yes.**", "Never start `shape` or `next-wave`",
                  "Each ticket** is created once", "with its full body", "body, labels, status, assignee, container and blockers",
                  "key <folder> <ticket> <KEY>", "write it once, whole", "after the last ticket",
                  "ask only for status, labels and blockers", "`find, then create container: <name>`",
-                 "found by its title alone", "before the first create", "Run each `key` in a command of its own")
+                 "found by its title alone", "before the first create", "Run each `key` in a command of its own",
+                 "**A status never goes back.**", "keeps it: report it", "at the read-back",
+                 "gets the current title and the whole body", "sets it as the parent")
 
 
 def the_config_template_has_the_filing_line(base):
@@ -617,6 +691,11 @@ CASES = [
     the_guard_takes_the_filing_call_only_with_model_and_effort,
     the_facts_template_is_what_the_script_reads,
     create_task_has_a_filing_mode,
+    the_file_table_sets_the_same_status_and_label_in_both_files,
+    filing_mode_looks_a_ticket_up_before_it_creates_one,
+    each_wave_writes_the_persons_and_pass_entries,
+    a_change_keeps_its_facts_to_itself,
+    a_later_session_goes_on_from_origins_branch,
     the_config_template_has_the_filing_line,
     the_tables_match_the_script,
     a_table_that_differs_is_found,

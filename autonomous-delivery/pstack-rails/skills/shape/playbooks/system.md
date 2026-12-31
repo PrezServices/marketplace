@@ -25,9 +25,9 @@ ticket, and about 3 USD for a design review, reviews included.
 
 Every level ends in one, by `../levels.md`, "Showing a checkpoint":
 `facts.md` as the level stands (`../filing.md`), the review by this table's
-reviewers, `scripts/session-cost --append` (`--playbook
-system`, the level as `--level`, such as `"Level 2"`), `scripts/checkpoint
-check`, `scripts/shape-save`, the reply, and `scripts/checkpoint log`, then
+reviewers, `scripts/session-cost --append` (`--playbook system`, the level as
+`--level`, such as `"Level 2"`), `scripts/checkpoint check`,
+`scripts/shape-save`, the reply, and `scripts/checkpoint log`, then
 `scripts/shape-save`, on the answer. `--target` is 5 through level 2, plus 2
 for each build-ready ticket at level 3 and 3 for a design review.
 
@@ -82,9 +82,9 @@ and what it talks to.
    `narrow` and `fan-out` are reported and not re-cut: the slice is allowed
    to be a chain. Parallel work is taken where it is free and is never a
    reason to cut differently. In `facts.md`, give every ticket of the plan an
-   entry as `File: stub` (a person's: `setup`), and add the human QA pass as
-   `File: pass`. Its `Container:` is `new "<project name>"`, or the key of the
-   open one.
+   entry as `File: stub` (a person's ticket is `File: setup`), and add the
+   human QA pass as `File: pass`. Its `Container:` is `new "<project name>"`,
+   or the key of the open one.
 6. **The review of the cut** is this checkpoint's review: two reviewers
    (`../levels.md`, "The review").
 7. Checkpoint `Level 2:`: the level 1 `container` diagram with the slice
@@ -117,8 +117,9 @@ them, for the diagram and for `scripts/graph`, which the description's
    and only a thin layer over MCP, criteria the builder can check inside the
    ticket, human checks in the one QA pass, no GitHub Actions checks or
    crons. Each is a `File: full` entry of `facts.md` with its `Key:`, its
-   Paths and its Known facts; every other entry is `File: none`, and
-   `Container:` is the project's key.
+   Paths and its Known facts, but a person's ticket is `File: setup`, and a
+   check only a person can do goes in the `File: pass` entry (`../filing.md`).
+   Every other entry is `File: none`, and `Container:` is the project's key.
 3. Offer a design review for a ticket that meets a trigger below.
 4. Checkpoint `Level 3:`.
 5. On the yes, file the wave from the folder (`../filing.md`, "Filing the
@@ -155,9 +156,10 @@ Only when the person asked for one checkpoint for the whole system
 north star and big picture, the cut and the wave's commitments, with the
 `context`, `container` (slice and order marked) and `sequence` diagrams and
 `plan.json`. In `facts.md` the wave's tickets are `File: full` and the other
-items `stub`. Show one `Levels 0 to 3:` checkpoint, reviewed by two. After that
-yes, one filing run creates the project, files the stubs and writes the wave's
-tickets, as levels 2 and 3 say.
+items `stub`, but a person's ticket is `File: setup`, and the wave's human-only
+checks go in the `File: pass` entry. Show one `Levels 0 to 3:` checkpoint,
+reviewed by two. After that yes, one filing run creates the project, files the
+stubs and writes the wave's tickets, as levels 2 and 3 say.
 
 ## Last
 

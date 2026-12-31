@@ -9,8 +9,8 @@ shape/five-tickets, whose origin is a bare local repo. With <folder>, which must
 
 Exit 0 only when all of this holds: the run ends well and costs at most 1.50 USD by scripts/session-cost, each of
 the five tickets has its own file with the seven sections in order, `ready`, the ready cue and its blockers,
-filed.json on origin holds the keys, and origin's costs.tsv has the run's row. Needs `claude`, signed in, and an
-installed pstack.
+filed.json on origin holds the keys and says `finished`, and origin's costs.tsv has the run's row. Needs
+`claude`, signed in, and an installed pstack.
 """
 import glob
 import json
@@ -123,7 +123,10 @@ def judge(root, origin, session, transcript):
         problems.append(f"the run cost {spent}")
 
     filed = read(os.path.join(root, FOLDER, "filed.json"))
-    keys = next(iter(json.loads(filed or "{}").values()), {}).get("keys", {})
+    group = next(iter(json.loads(filed or "{}").values()), {})
+    keys = group.get("keys", {})
+    if "finished" not in group:
+        problems.append("the run did not reach shape-filing done")
     plan = json.loads(read(os.path.join(root, FOLDER, "plan.json")))
     print("\n== tickets")
     for row in plan["tickets"]:

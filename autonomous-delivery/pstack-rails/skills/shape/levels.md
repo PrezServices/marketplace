@@ -111,8 +111,9 @@ other work, make `shape/<slug>` from `origin/main`, just fetched.
 1. **Remove the `review.json` of an earlier round**, or `check` could stamp
    text nobody reviewed. **Write the files** in `<folder>`: `plan.json` where
    the table says so (`plan.md`), `facts.md` (`filing.md`, "The facts"), then
-   `checkpoint.md` from the template above. Its cost line reads `Spent so far: at least $<amount> of a $<target>
-   target, before the review`, with the total `scripts/session-cost` prints.
+   `checkpoint.md` from the template above. Its cost line reads `Spent so far:
+   at least $<amount> of a $<target> target, before the review`, with the total
+   `scripts/session-cost` prints.
    When the session did other work before this playbook (a `next-wave` that
    `ship-task` starts, say), take it from `scripts/session-cost --since <when
    the playbook started, ISO 8601>`. When it exits 2, write `Spent so far: not

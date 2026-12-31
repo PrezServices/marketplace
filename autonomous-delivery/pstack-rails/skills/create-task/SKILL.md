@@ -53,12 +53,19 @@ or `next-wave`: the planning session owns the plan.
 | Line | Do |
 | --- | --- |
 | `create container: <name>` | Create the container with an empty description. Its ticket name is `container` |
-| `find, then create container: <name>` | List the containers. One with exactly that name is it. Else create it |
+| `find, then create container: <name>` | List the containers. One with exactly that name, or one the line gives after `or:`, is it. Else create it |
 | `create <ticket>: <title>` | Create the ticket. No search for it first |
-| `find, then create <ticket>: <title>` | List the container's tickets, or with no container the team's, open and closed, once. One with exactly that title, created since `started:`, whose key `filed.json` does not already hold, is this ticket: set what it lacks. Else create it |
+| `find, then create <ticket>: <title>` | List the container's tickets, or with no container the team's, open and closed, once. One with exactly that title, or one the line gives after `or:`, created since `started:`, whose key `filed.json` does not already hold, is this ticket: set what it lacks. Else create it |
 | `update <KEY> (<ticket>): <title>` | Send the whole body and the fields once |
 | `done <ticket>: <KEY>` | Nothing: that ticket is filed |
 | `description: ...` | Write the container's description, after the last ticket |
+
+A title after `or:` is one an earlier yes gave the ticket. A ticket or
+container found under it gets the current title and the whole body.
+
+**A status never goes back.** A ticket whose status is past the one the `File:`
+table sets (started, in review, done or cancelled) keeps it: report it. This
+holds on an `update`, on a ticket you found and at the read-back.
 
 A `File: pass` ticket is found by its title alone, whatever its age and
 whatever `filed.json` holds. When it exists, by that title or by `update`,
@@ -81,6 +88,8 @@ Acceptance criteria are the entry's. The other sections come from the entry's
 Paths and Known facts and from the North star and Big picture above the
 tickets. One create call holds the body, labels, status, assignee, container
 and blockers. What the adapter's create cannot set goes in the very next call.
+An entry with a `Parent:` line is a sub-task of that ticket: the create call
+sets it as the parent.
 
 | `File:` | Body | Status | Label |
 | --- | --- | --- | --- |
@@ -91,17 +100,17 @@ and blockers. What the adapter's create cannot set goes in the very next call.
 
 `ready` and the cue in the create call are the hand-over.
 
-**Blockers** are those of `plan.json`, or without one the `**Blocked by**`
-lines of the entry. Each goes in Context under `**Blocked by**` with its
-artifact and its tracker key, and is linked. The key is the entry's `Key:`
-line, the one in `filed.json`, or the one you saved; `scripts/shape-filing
-plan <folder>` prints the plan with them. A ticket you name before it has a
-key is named by its title.
+**Blockers** are those of the ticket's row in `plan.json`. A ticket with no row
+there takes the `**Blocked by**` lines of its entry. Each goes in Context under
+`**Blocked by**` with its artifact and its tracker key, and is linked. The key
+is the entry's `Key:` line, the one in `filed.json`, or the one you saved;
+`scripts/shape-filing plan <folder>` prints the plan with them. A ticket you
+name before it has a key is named by its title.
 
 **Checks.** Of "Before filing", run these once for all the tickets, before the
-first create: one search for duplicates (a ticket someone else made that already covers one of these
-stops that ticket, and is reported), the container is open, the assignee, and
-no human-only check in a build ticket.
+first create: one search for duplicates (a ticket someone else made that
+already covers one of these stops that ticket, and is reported), the container
+is open, the assignee, and no human-only check in a build ticket.
 
 **The description**, only when `start` printed its line: write it once, whole,
 as `${CLAUDE_PLUGIN_ROOT}/skills/shape/plan.md` lays it out, from `facts.md`
@@ -113,6 +122,15 @@ description has. One with no north star table keeps its opening and gets only
 
 **Read back once**, when every ticket is filed: ask only for status, labels and
 blockers, and fix what differs.
+
+**Last**, after the description and the read-back:
+
+```sh
+"${CLAUDE_PLUGIN_ROOT}/scripts/shape-filing" done <folder>
+```
+
+It refuses while a ticket has no key. A run that does not reach it did not
+finish.
 
 **Reply:** each ticket's key, what differed, and what is missing and why.
 
@@ -349,17 +367,18 @@ Re-check anything a memory told you. Read the relevant pages
 of the knowledge base the project config names first; a ticket that
 contradicts it is a bug in the ticket.
 
-**Explorers.** Every run of this skill outside filing mode starts explorers, including a run for
-one repo or one area, and one whose area the session has already read. Start
-them once the work is known to be one ticket ("One ticket, or a project") and
-the repos are pulled, and before drafting. List the areas the ticket changes,
-then run the explorers: one per area, at least 1 and at most 3, all started in
-one message. An area is a part of the code that the ticket changes and that has
-its own job, such as a module, a screen or a scheduled job. Count parts, not
-repos: a ticket that changes two parts of one repo has two areas, even when the
-repo is small. Code the ticket only reads or calls is not an area of its own:
-the explorer of the part that uses it covers it too. With more than three
-areas, start 3 and group the areas so that the 3 cover them all.
+**Explorers.** Every run of this skill outside filing mode starts explorers,
+including a run for one repo or one area, and one whose area the session has
+already read. Start them once the work is known to be one ticket ("One ticket,
+or a project") and the repos are pulled, and before drafting. List the areas
+the ticket changes, then run the explorers: one per area, at least 1 and at
+most 3, all started in one message. An area is a part of the code that the
+ticket changes and that has its own job, such as a module, a screen or a
+scheduled job. Count parts, not repos: a ticket that changes two parts of one
+repo has two areas, even when the repo is small. Code the ticket only reads or
+calls is not an area of its own: the explorer of the part that uses it covers
+it too. With more than three areas, start 3 and group the areas so that the 3
+cover them all.
 
 - Each is an `Explore` agent on the model of the `how explorer` line in the
   project's `.claude/rules/pstack-models.md` (`sonnet` when the line is

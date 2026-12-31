@@ -23,10 +23,13 @@ feature, a setting.
    In a shaped project, name the north star criterion the change advances.
    When it advances none, say so at the checkpoint. In a shaped project also
    run `next-wave.md`, steps 1 and 2, with this ticket in the plan, and show at
-   the checkpoint a flag it adds.
-   The commitment goes in `facts.md` (`../filing.md`) as one entry, `File:
-   full`, with its Paths and Known facts. Its `Container:` is the project's
-   key, or `none`.
+   the checkpoint a flag it adds. Write that plan to a temporary file: this
+   change has its own shape folder, whose `facts.md` holds this change alone,
+   and no `plan.json`.
+   The commitment goes in `facts.md` (`../filing.md`) as `File: full` entries,
+   one for the ticket and one for each sub-task, with its Paths and Known
+   facts. A check only a person can do goes in a `File: pass` entry. Its
+   `Container:` is the project's key, or `none`.
 3. **Draw `before` and `after`**: two small flowcharts of what the change
    touches, as it works now and as it will.
 4. **Offer a design review** when a trigger in `system.md` applies. The offer

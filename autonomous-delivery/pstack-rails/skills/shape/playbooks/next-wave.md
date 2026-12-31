@@ -68,31 +68,34 @@ ticket before the yes. A missing north star table is not a conflict.
    `scripts/graph --mermaid` prints for `plan.json` as you propose it.
    `facts.md` (`../filing.md`) has an entry for each ticket of that plan: one
    to write is `File: full`, or `stub` when its turn has not come, with `Key:`
-   when it is in the tracker, and every other is `File: none`, as is a ticket
-   `create-task` is filing now. Its `Container:` is the project's key, and its
-   big picture text is the updated one. Offer a design review where
-   `system.md`'s triggers apply. Only a design review the person accepts adds a
-   yes. Take `../levels.md`, "Showing a checkpoint": the review,
-   `scripts/session-cost --append` (`--playbook next-wave --level "Next wave"`,
-   `--target` 2 plus 2 per ticket to complete), `scripts/checkpoint check`,
-   `scripts/shape-save`, then the reply. When no ticket's turn has come and
-   nothing changes, there is no checkpoint: go to step 7.
+   when it is in the tracker, but a person's ticket is `File: setup`, and a
+   check only a person can do goes in the `File: pass` entry. Every other is
+   `File: none`, as is a ticket `create-task` is filing now. Its `Container:`
+   is the project's key, and its big picture text is the updated one. Offer a
+   design review where `system.md`'s triggers apply. Only a design review the
+   person accepts adds a yes. Take `../levels.md`, "Showing a checkpoint": the
+   review, `scripts/session-cost --append` (`--playbook next-wave --level "Next
+   wave"`, `--target` 2 plus 2 per ticket to complete), `scripts/checkpoint
+   check`, `scripts/shape-save`, then the reply. When no ticket's turn has come
+   and nothing changes, there is no checkpoint: go to step 7.
 6. Log the answer with `scripts/checkpoint log`, then `scripts/shape-save`. On
    the yes, apply each `cancel`, `merge` and removed blocker in the tracker
    (statuses, links and `**Blocked by**` lines), then file the rest from the
    folder (`../filing.md`, "Filing the tickets"). With no ticket to write,
-   start no helper. The helper completes each ticket of the wave and hands it over
-   (`../SKILL.md`, "Handing over"): the `ready` status and the ready cue in the
-   same step (such as Todo and `ready-for-dev`). A person's `setup` ticket is
-   not handed over.
-7. **The description.** A filing helper that ran from this folder's
-   `plan.json` has written it, so this step is done. On every other way here
-   (`create-task` after filing one ticket, a change's filing, or nothing to
-   write), **update the big picture text first**, then redraw the description's
-   `container` diagram from it, then the project description's cut (its
-   `## Waves` section, from `scripts/graph`) and the person's steps. A project
-   with no north star table has only its **Waves**, **Blockers** and **The
-   person's steps** sections updated.
+   start no helper. The helper completes each ticket of the wave and hands it
+   over (`../SKILL.md`, "Handing over"): the `ready` status and the ready cue
+   in the same step (such as Todo and `ready-for-dev`). A person's `setup`
+   ticket is not handed over.
+7. **The description.** A filing helper that ran from this folder's `plan.json`
+   has written it, so this step is done. On every other way here (`create-task`
+   after filing one ticket, a change's filing, or nothing to write), rebuild
+   the plan from the tracker (step 2; a change writes it to a temporary file),
+   so that the ticket just filed is in it under its tracker key and no short
+   label reaches **Waves**. Then **update the big picture text first**, then
+   redraw the description's `container` diagram from it, then the project
+   description's cut (its `## Waves` section, from `scripts/graph`) and the
+   person's steps. A project with no north star table has only its **Waves**,
+   **Blockers** and **The person's steps** sections updated.
 8. **Last**, on every way out, run `scripts/session-cost --append` with the
    same flags. After a hand-over or a logged `no`, then land the shape's files
    (`../SKILL.md`, "Landing the shape"), as after a filing run that stopped

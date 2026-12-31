@@ -164,7 +164,7 @@ To remove it, or to switch delivery systems: `/pstack-rails:teardown`, then
 | `scripts/session-cost`, `scripts/test_session_cost.py` | Prices a session from its transcript, helpers included; `--append` writes its row to `.pstack-rails/costs.tsv` |
 | `scripts/shape-link`, `scripts/test_shape_link.py` | Prints the link that opens a cloud session on claude.ai with a shape ready to send, its repos and its environment picked |
 | `scripts/shape-save`, `scripts/test_shape_save.py` | Commits a shape folder and the two logs, merges `main` when it changed one of them, runs the workspace's `scripts/check` and pushes; refuses `main` |
-| `scripts/shape-filing`, `scripts/test_shape_filing.py` | Says what of an approved shape is left to file (`start`), saves each tracker key as its ticket is created (`key`), then records the cost row and saves; refuses without a logged yes; `check` names what `facts.md` lacks; `plan` prints the plan with the tracker keys |
+| `scripts/shape-filing`, `scripts/test_shape_filing.py` | Says what of an approved shape is left to file (`start`), saves each tracker key as its ticket is created (`key`) and that filing finished (`done`), then records the cost row and saves; refuses without a logged yes; `check` names what `facts.md` lacks and what is left; `plan` prints the plan with the tracker keys |
 | `scripts/fixtures/filing/` | A five-ticket workspace for those tests, a tracker made of files, and `dry-run`, which files it with a real helper (it calls a paid model) |
 | `formal/ShapeFiling.tla`, `formal/check` | TLA+ model of a filing run that dies and runs again |
 | `scripts/decide` | Appends a row to the decision log |

@@ -76,6 +76,7 @@ root. The other files of this skill name them by their short names.
 "${CLAUDE_PLUGIN_ROOT}/scripts/shape-filing" check <folder> [--yes]
 "${CLAUDE_PLUGIN_ROOT}/scripts/shape-filing" start <folder>
 "${CLAUDE_PLUGIN_ROOT}/scripts/shape-filing" key <folder> <ticket> <key>
+"${CLAUDE_PLUGIN_ROOT}/scripts/shape-filing" done <folder>
 "${CLAUDE_PLUGIN_ROOT}/scripts/shape-filing" plan <folder>
 ```
 
@@ -183,9 +184,12 @@ After the hand-over, or after a logged `no`, one PR takes the shape's files to
    `scripts/shape-save` again: it merges `main` and adds this shape's rows
    again.
 5. A shape that goes on after its PR merged saves on the same branch, and
-   `scripts/shape-save` merges `main` first. A later session makes
-   `shape/<slug>` again from `origin/main`, just fetched, also when origin
-   still has the landed one.
+   `scripts/shape-save` merges `main` first. A later session first fetches and
+   looks for the branch on origin that last changed `<folder>`, normally
+   `shape/<slug>`. When it holds keys or rows that `main` lacks, work on that
+   branch at origin's commit, finish filing and land it. Only when it holds
+   nothing `main` lacks, make `shape/<slug>` again from `origin/main`, just
+   fetched, also when origin still has the landed one.
 
 A run that ends with neither a hand-over nor a logged `no` lands nothing: what
 it saved stays on its branch, and its reply says what it spent. A run that

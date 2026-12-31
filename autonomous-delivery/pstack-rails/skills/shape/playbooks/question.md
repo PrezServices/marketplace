@@ -33,6 +33,7 @@ explorers of its own.
      nothing merges.
    - It waits for nothing but a `setup` ticket whose credential it cannot
      run without.
+   - A check only a person can do goes in a `File: pass` entry.
 5. **The one checkpoint**: what level 0 found, the decision, the method, the
    bar, and what the spike will not answer. Take `../levels.md`, "Showing a
    checkpoint": the review, `scripts/session-cost --append` (`--playbook
