@@ -705,6 +705,57 @@ def a_file_of_the_folder_that_git_ignores_is_refused(base):
     return problems + ([] if files_of(world, "shape/a") == ["checkpoint.md"] else [f"{files_of(world, 'shape/a')}"])
 
 
+def a_later_session_does_not_lower_a_landed_cost(base):
+    """shape/a keeps session-a's older row while main gets a newer one through shape/b. Whoever saves shape/a next, the
+    higher of the two lands."""
+    problems = []
+    for number, (on_branch, on_main, later) in enumerate((
+            ("1.00", "6.00", "session-b"),
+            ("3.00", "2.00", "session-b"),
+            ("1.00", "6.00", "session-a"))):
+        world = World(os.path.join(base, str(number)))
+        first = world.clone("first")
+        world.shape(first)
+        add_cost(first, "session-a", on_branch)
+        problems += saved(save(first))
+        if float(on_main) > float(on_branch):
+            problems += saved_cost(cost(first))
+            world.squash_land("shape/cost-session-a")
+            other = world.clone("other", "shape/b")
+            write(other, f"{folder_of('b')}/checkpoint.md", "Change: b\n")
+            add_cost(other, "session-a", on_main)
+            problems += saved(save(other, "b"), "b", "shape/b")
+            world.squash_land("shape/b")
+        else:
+            world.move_main({COSTS: ledger(cost_row("session-a", on_main))})
+        again = world.clone("again", branch=None)
+        git("switch", "-q", "shape/a", cwd=again)
+        want = [cost_row("session-a", max(on_branch, on_main, key=float))]
+        if later != "session-a":
+            add_cost(again, later, "0.50")
+            want.append(cost_row(later, "0.50"))
+        problems += saved(save(again, env={**ENV, "CLAUDE_CODE_SESSION_ID": later}))
+        world.squash_land("shape/a")
+        if on_origin(world, "main", COSTS) != want:
+            problems.append(f"{number}: main has {on_origin(world, 'main', COSTS)}")
+    return problems
+
+
+def a_lower_row_in_the_work_tree_does_not_replace_heads(base):
+    """A ledger copied from an older branch holds the session, at a lower cost."""
+    world = World(base)
+    root = world.clone()
+    world.shape(root)
+    add_cost(root, "session-a", "6.00")
+    problems = saved(save(root))
+    write(root, COSTS, ledger(cost_row("session-a", "1.00")))
+    done = save(root, env={**ENV, "CLAUDE_CODE_SESSION_ID": "session-a"})
+    problems += nothing(done)
+    if on_origin(world, "shape/a", COSTS) != [cost_row("session-a", "6.00")] or status(root):
+        problems.append(f"costs: {on_origin(world, 'shape/a', COSTS)}, tree: {status(root)!r}")
+    return problems
+
+
 class Sequence:
     """Two shapes, each worked on in its own clone, saved, squash-landed and reclaimed in a seeded order. `done`
     counts the paths of shape-save the run took."""
@@ -713,7 +764,7 @@ class Sequence:
         self.rng, self.world, self.done, self.step = random.Random(seed), World(base), done, 0
         self.roots, self.sessions, self.waiting = {}, {}, {}
         self.answers, self.usd = set(), {}  # every checkpoint row and each session's latest cost that was saved
-        self.main_answers, self.main_sessions = set(), set()
+        self.main_answers, self.main_usd = set(), {}
         for slug in ("a", "b"):
             self.roots[slug] = self.world.clone(f"{slug}-0", f"shape/{slug}")
             self.sessions[slug] = f"{slug}-0"
@@ -728,11 +779,15 @@ class Sequence:
             add_checkpoint(root, slug, f"answer-{self.step}")
             self.answers.add(checkpoint_row(slug, f"answer-{self.step}"))
         if self.rng.random() < 0.7:
-            add_cost(root, self.sessions[slug], f"{self.step}.00")
-            self.usd[self.sessions[slug]] = cost_row(self.sessions[slug], f"{self.step}.00")
+            self.spend(slug)
         review = os.path.join(root, folder, "review.json")
         if self.rng.random() < 0.3:
             os.remove(review) if os.path.exists(review) else write(root, f"{folder}/review.json", "[]\n")
+
+    def spend(self, slug):
+        """A session's cost only grows: the step is the clock."""
+        add_cost(self.roots[slug], self.sessions[slug], f"{self.step}.00")
+        self.usd[self.sessions[slug]] = cost_row(self.sessions[slug], f"{self.step}.00")
 
     def rows_are_wrong(self, rev, own):
         """What the two logs of origin's `rev` lack or repeat. `own` are the slugs whose saved rows it must hold."""
@@ -743,7 +798,7 @@ class Sequence:
             found.append(f"a row twice on {rev}: {answers} {costs}")
         mine = {row for row in self.answers if row.split("\t")[1] in own}
         lost = sorted((self.main_answers | mine) - set(answers))
-        lost += sorted(self.main_sessions - set(sessions))
+        lost += sorted(set(self.main_usd) - set(sessions))
         lost += [row for session, row in self.usd.items() if session[0] in own and row not in costs]
         return found + ([f"{rev} lacks {lost}"] if lost else [])
 
@@ -781,11 +836,30 @@ class Sequence:
         if git("rev-parse", f"main:{folder_of(slug)}", cwd=self.world.origin) != git(
                 "rev-parse", f"{branch}:{folder_of(slug)}", cwd=self.world.origin):
             problems.append(f"main's folder of {slug} is not the branch's")
-        self.main_answers = set(on_origin(self.world, "main", CHECKPOINTS))
-        self.main_sessions = {row.split("\t")[1] for row in on_origin(self.world, "main", COSTS)}
+        problems += self.main_moved()
         if self.rng.random() < 0.2:
             git("branch", "-q", "-D", branch, cwd=self.world.origin)
         return problems
+
+    def main_moved(self):
+        """What a landing did to each session's cost on main, which never goes down."""
+        costs = {row.split("\t")[1]: float(row.split("\t")[6]) for row in on_origin(self.world, "main", COSTS)}
+        lower = sorted(session for session, usd in self.main_usd.items() if costs.get(session, -1) < usd)
+        self.main_answers, self.main_usd = set(on_origin(self.world, "main", CHECKPOINTS)), costs
+        return [f"main's cost went down for {lower}"] if lower else []
+
+    def land_cost(self, slug):
+        """The run ends without a hand-over: its cost lands alone, and the shape's branch keeps what it had."""
+        if not os.path.exists(os.path.join(self.roots[slug], folder_of(slug))):
+            return []
+        self.spend(slug)
+        session = self.sessions[slug]
+        done = cost(self.roots[slug], session)
+        if done.returncode or not done.stdout.startswith("saved the cost on "):
+            return [f"cost {slug}: {(done.returncode, done.stdout, done.stderr)}"]
+        self.world.squash_land(f"shape/cost-{session}")
+        self.done["cost landed"] += 1
+        return self.main_moved()
 
     def reclaim(self, slug):
         """The clone is gone. A shape that waits comes back from its branch, and a landed one from main too."""
@@ -801,12 +875,14 @@ class Sequence:
                 self.sessions[slug] = f"{slug}-{self.step}"
         else:
             git("switch", "-q", branch, cwd=root)
+            if self.rng.random() < 0.5:
+                self.sessions[slug] = f"{slug}-{self.step}"
         return []
 
     def run(self, steps):
         for self.step in range(1, steps + 1):
             slug = self.rng.choice("ab")
-            operation = self.rng.choices((self.save, self.land, self.reclaim), (5, 3, 2))[0]
+            operation = self.rng.choices((self.save, self.land, self.reclaim, self.land_cost), (5, 3, 2, 2))[0]
             if operation == self.save:
                 self.change(slug)
             try:
@@ -820,19 +896,21 @@ class Sequence:
 
 def random_sequences_keep_every_row(base):
     done = Counter()
-    for seed in (1, 2, 3, 4):
+    for seed in (6, 9, 11, 13):
         problems = Sequence(os.path.join(base, str(seed)), seed, done).run(22)
         if problems:
             return [f"seed {seed}, {problem}" for problem in problems[:3]]
-    paths = ("landed", "made again from main", "shape: merge origin/main into shape/a",
+    paths = ("landed", "cost landed", "made again from main", "shape: merge origin/main into shape/a",
              "shape: merge origin/shape/a into shape/a")
     return [f"no sequence took the path {path!r}: {dict(done)}" for path in paths if not done[path]]
 
 
 def random_logs(rng, keyed):
-    """(merge base, base, ours) as three logs that only append, or replace their own session's row."""
+    """(merge base, base, ours) as three logs that only append, or replace their own session's row. A keyed row has a
+    usd, at times one that is no finite number."""
     def row(name, version):
-        return f"d\t{name}\t{version}".encode()
+        usd = rng.choice(("1.00", "2.00", "3.00", "nan", "inf", "", "x")) if keyed else ""
+        return f"d\t{name}\t{version}\tp\tc\tm\t{usd}".encode()
 
     def grow(rows, prefix):
         rows = list(rows)
@@ -855,6 +933,12 @@ def random_logs(rng, keyed):
             for rows in (fork, grow(fork, "b"), grow(fork, "o"))]
 
 
+def worth(row):
+    """What a keyed row of the random logs cost, below every cost when its usd is no finite number."""
+    usd = row.split(b"\t")[6]
+    return float(usd) if usd in (b"1.00", b"2.00", b"3.00") else -1.0
+
+
 def the_merge_keeps_every_row_once(base):
     problems = []
     for seed in range(600):
@@ -865,6 +949,8 @@ def the_merge_keeps_every_row_once(base):
         rows, base_rows, own = (shape_save.rows(log) for log in (merged, onto, ours))
         own = [row for row in own if row not in shape_save.rows(fork)]
         names = [row.split(b"\t")[1] for row in rows]
+        paid = {row.split(b"\t")[1]: worth(row) for row in base_rows} if keyed else {}
+        own = [row for row in own if not keyed or worth(row) >= paid.get(row.split(b"\t")[1], -1.0)]
         replaced = {row.split(b"\t")[1] for row in own} if keyed else set()
         wrong = []
         if not merged.startswith(b"h\n"):
@@ -878,6 +964,8 @@ def the_merge_keeps_every_row_once(base):
             wrong.append("a row is there twice or from nowhere")
         if keyed and len(names) != len(set(names)):
             wrong.append("two rows of one session")
+        if keyed and any(worth(row) < paid.get(row.split(b"\t")[1], -1.0) for row in rows):
+            wrong.append("a session's cost went down")
         if shape_save.merge_log(fork, onto, merged, key) != merged:
             wrong.append("merging again changes it")
         if wrong:
@@ -1141,6 +1229,7 @@ def what_the_cost_branch_holds_is_never_dropped(base):
     for number, (foreign, named) in enumerate((
             ({"notes": "a person's\n"}, "notes"),
             ({COSTS: ledger(cost_row("session-a", "1.00"), cost_row("session-z", "9.00"))}, "session-z"),
+            ({COSTS: ledger(cost_row("session-a", "5.00"))}, "5.00"),
             ({f"{folder_of('a')}/checkpoint.md": "Change: a\n"}, f"{folder_of('a')}/checkpoint.md"))):
         world = World(os.path.join(base, str(number)))
         root = world.clone()
@@ -1220,36 +1309,38 @@ def the_cost_ledger_keeps_every_row_of_main(base):
         rng = random.Random(seed)
 
         def rows_of(source, names):
-            return [f"d\t{name}\t{source}{rng.randrange(3)}".encode() + (b"\r" if rng.random() < 0.2 else b"")
-                    for name in names]
+            return [f"d\t{name}\t{source}\tp\tc\tm\t{rng.choice(('1.00', '2.00', '3.00', 'nan'))}".encode()
+                    + (b"\r" if rng.random() < 0.2 else b"") for name in names]
 
-        session = f"s{rng.randrange(8)}"
-        theirs = rows_of("b", rng.sample([f"s{number}" for number in range(8)], rng.randrange(6)))
-        # One row per session, as `session-cost --append` leaves a ledger.
-        work = rows_of("w", dict.fromkeys(rng.sample([f"s{number}" for number in range(8)], rng.randrange(6)) + [session]))
-        rng.shuffle(work)
-        main = b"".join(line + b"\n" for line in (b"h", *theirs)) if theirs or rng.random() < 0.5 else None
-        tree = b"".join(line + b"\n" for line in (b"h", *work))
-        got = shape_save.with_own_rows(main, tree, 1, session.encode())
+        def paid(row):
+            return worth(row.rstrip(b"\r"))
 
         def name(row):
             return row.split(b"\t")[1]
 
+        sessions = [f"s{number}" for number in range(8)]
+        theirs = rows_of("b", rng.sample(sessions, rng.randrange(6)))
+        # One row per session, as `session-cost --append` leaves a ledger.
+        work = rows_of("w", rng.sample(sessions, rng.randrange(1, 6)))
+        main = b"".join(line + b"\n" for line in (b"h", *theirs)) if theirs or rng.random() < 0.5 else None
+        tree = b"".join(line + b"\n" for line in (b"h", *work))
+        got = shape_save.with_own_rows(main, tree, 1)
+
         rows = shape_save.rows(got)
+        ours = {name(row): row for row in work}
         wrong = []
         if not got.startswith(b"h\n"):
             wrong.append("the header")
         for at, row in enumerate(theirs):
-            if name(row) != session.encode() and rows[at:at + 1] != [row]:
-                wrong.append("a row of main lost its bytes or its place")
+            mine = ours.get(name(row))
+            if rows[at:at + 1] != [mine if mine and paid(mine) >= paid(row) else row]:
+                wrong.append("a session both have lacks its higher row, or a row of main lost its bytes or its place")
         if sorted(map(name, rows)) != sorted({name(row) for row in [*theirs, *work]}):
             wrong.append("not one row per session")
-        if [row for row in rows if name(row) == session.encode()] != [r for r in work if name(r) == session.encode()]:
-            wrong.append("this session's row is not the work tree's")
         others = {name(row) for row in theirs}
         if any(row not in rows for row in work if name(row) not in others):
             wrong.append("a row of a session main lacks is gone")
-        if shape_save.with_own_rows(got, tree, 1, session.encode()) != got:
+        if shape_save.with_own_rows(got, tree, 1) != got:
             wrong.append("running again changes it")
         if wrong:
             problems.append(f"seed {seed}: {sorted(set(wrong))} {main!r} {tree!r} -> {got!r}")
@@ -1282,6 +1373,8 @@ CASES = [
     a_branch_made_again_from_main_saves_over_the_landed_one,
     a_waiting_version_on_origin_is_never_lost,
     a_row_that_main_replaced_after_the_landing_does_not_block,
+    a_later_session_does_not_lower_a_landed_cost,
+    a_lower_row_in_the_work_tree_does_not_replace_heads,
     a_shallow_clone_without_the_landed_history_is_told_to_unshallow,
     a_folder_that_only_main_changed_is_merged_too,
     a_landed_shape_has_nothing_to_save,
