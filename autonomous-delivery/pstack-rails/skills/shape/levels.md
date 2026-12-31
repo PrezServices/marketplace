@@ -143,10 +143,10 @@ short name for the idea: one folder per idea, the same one at every level.
    for a change no finding caused.
 7. **Run `scripts/shape-save <folder>`**, because the machine can be gone
    before the answer comes. It pushes the folder and the two logs on the
-   current branch and refuses `main`: make a branch `shape/<slug>` from it
-   first, also when the current branch holds other work. Fix what it prints.
-   When it cannot push for a reason you cannot fix, such as no access, say so
-   in one line after the checkpoint.
+   current branch and refuses `main`. On `main`, or on a branch that holds
+   other work, make a branch `shape/<slug>` from `main` first. Fix what it
+   prints. When it cannot push for a reason you cannot fix, such as no access,
+   say so in one line after the checkpoint.
 8. **Reply with the text of `checkpoint.md`, then the `Checked:` line** that
    step 6 printed. Never write that line into `checkpoint.md`: it would change
    the hash. A Stop hook sends back a checkpoint without it.

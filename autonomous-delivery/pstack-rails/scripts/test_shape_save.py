@@ -76,8 +76,11 @@ def cost_row(session, usd):
 
 
 def add_checkpoint(root, slug, answer="yes"):
-    with open(os.path.join(root, CHECKPOINTS), "a", encoding="utf-8") as handle:
-        handle.write(checkpoint_row(slug, answer) + "\n")
+    """As `checkpoint log` writes it."""
+    path = os.path.join(root, CHECKPOINTS)
+    header = "" if os.path.exists(path) else CHECKPOINT_HEADER + "\n"
+    with open(path, "a", encoding="utf-8") as handle:
+        handle.write(header + checkpoint_row(slug, answer) + "\n")
 
 
 def add_cost(root, session, usd):
@@ -208,6 +211,27 @@ def two_shapes_end_with_both_rows(base):
         problems.append("main was not merged")
     if git("status", "--porcelain", cwd=second):
         problems.append("the tree is left dirty")
+    return problems + lands_cleanly(world, "shape/b", (folder_of("b"), CHECKPOINTS, COSTS))
+
+
+def the_first_two_shapes_of_a_workspace_end_with_both_rows(base):
+    """main has no log yet, so both branches add each log."""
+    world = World(base)
+    git("rm", "-q", CHECKPOINTS, COSTS, cwd=world.seed)
+    git("commit", "-q", "-m", "no logs yet", cwd=world.seed)
+    git("push", "-q", "origin", "main", cwd=world.seed)
+    first, second = world.clone("first", "shape/a"), world.clone("second", "shape/b")
+    world.shape(first, "a")
+    world.shape(second, "b")
+    problems = saved(save(first, "a"))
+    world.squash_land("shape/a")
+    problems += saved(save(second, "b"), "b", "shape/b")
+    for path, header, want in (
+            (CHECKPOINTS, CHECKPOINT_HEADER, [checkpoint_row("a"), checkpoint_row("b")]),
+            (COSTS, COST_HEADER, [cost_row("session-a", "1.00"), cost_row("session-b", "1.00")])):
+        got = git("show", f"HEAD:{path}", cwd=second).split("\n")
+        if got != [header, *want]:
+            problems.append(f"{path} has {got}")
     return problems + lands_cleanly(world, "shape/b", (folder_of("b"), CHECKPOINTS, COSTS))
 
 
@@ -536,6 +560,7 @@ def a_row_repeated_on_purpose_is_counted(base):
 CASES = [
     a_save_survives_the_machine,
     two_shapes_end_with_both_rows,
+    the_first_two_shapes_of_a_workspace_end_with_both_rows,
     a_session_cost_row_is_replaced_after_a_squash_landing,
     main_is_refused,
     other_work_is_left_alone,
