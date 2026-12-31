@@ -1261,27 +1261,84 @@ exec '{real}' "$@"
 
 def what_the_cost_branch_holds_is_never_dropped(base):
     problems = []
-    for number, (foreign, named) in enumerate((
-            ({"notes": "a person's\n"}, "notes"),
-            ({COSTS: ledger(cost_row("session-a", "1.00"), cost_row("session-z", "9.00"))}, "session-z"),
-            ({COSTS: ledger(cost_row("session-a", "5.00"))}, "5.00"),
-            ({f"{folder_of('a')}/checkpoint.md": "Change: a\n"}, f"{folder_of('a')}/checkpoint.md"))):
+    branch = "shape/cost-session-a"
+
+    def held_by_another_clone(number, foreign):
+        """The cost is saved, then someone else commits `foreign` on its branch, and the cost grows."""
         world = World(os.path.join(base, str(number)))
         root = world.clone()
         add_cost(root, "session-a", "1.00")
-        problems += saved_cost(cost(root))
+        found = saved_cost(cost(root))
         other = world.clone("other", branch=None)
-        git("switch", "-q", "shape/cost-session-a", cwd=other)
+        git("switch", "-q", branch, cwd=other)
         commit(other, foreign)
-        git("push", "-q", "origin", "shape/cost-session-a", cwd=other)
-        tip = world.tip("shape/cost-session-a")
+        git("push", "-q", "origin", branch, cwd=other)
         add_cost(root, "session-a", "2.00")
-        problems += refused(cost(root), 1, "would drop", named)
-        if world.tip("shape/cost-session-a") != tip:
+        return world, root, found
+
+    # A row that only the branch has, or has higher, goes into the ledger that is pushed.
+    for number, (held, want) in enumerate((
+            ((cost_row("session-a", "1.00"), cost_row("session-z", "9.00")),
+             [cost_row("session-a", "2.00"), cost_row("session-z", "9.00")]),
+            ((cost_row("session-a", "5.00"),), [cost_row("session-a", "5.00")]))):
+        world, root, found = held_by_another_clone(number, {COSTS: ledger(*held)})
+        problems += found + saved_cost(cost(root))
+        if on_origin(world, branch, COSTS) != want:
+            problems.append(f"{number}: the branch has {on_origin(world, branch, COSTS)}")
+        tip = world.tip(branch)
+        problems += saved_cost(cost(root))
+        if world.tip(branch) != tip:
+            problems.append(f"{number}: a second run pushed again")
+    # Another file is refused: the push would drop it.
+    for number, name in enumerate(("notes", f"{folder_of('a')}/checkpoint.md"), 2):
+        world, root, found = held_by_another_clone(number, {name: "a person's\n"})
+        tip = world.tip(branch)
+        problems += found + refused(cost(root), 1, "would drop", name)
+        if world.tip(branch) != tip:
             problems.append(f"{number}: it pushed")
     # What main has by now is not dropped.
-    world.move_main({f"{folder_of('a')}/checkpoint.md": "Change: a\n"})
+    world.move_main({f"{folder_of('a')}/checkpoint.md": "a person's\n"})
     return problems + saved_cost(cost(root))
+
+
+def what_an_open_cost_pr_holds_higher_lands(base):
+    """The work tree's row of this session is lower than the one on its open cost branch, and main has moved."""
+    problems = []
+    branch = "shape/cost-session-a"
+    for number, moved in enumerate((
+            # Another session's row: the open PR conflicts.
+            cost_row("session-o", "1.00"),
+            # main has what the work tree has: that is not all the cost, so it is not `nothing to save`.
+            cost_row("session-a", "4.90"))):
+        world = World(os.path.join(base, str(number)))
+        root = world.clone()
+        add_cost(root, "session-a", "5.00")
+        problems += saved_cost(cost(root))
+        world.move_main({COSTS: ledger(moved)})
+        write(root, COSTS, ledger(cost_row("session-a", "4.90")))
+        problems += saved_cost(cost(root))
+        tip = world.tip(branch)
+        problems += saved_cost(cost(root))
+        if world.tip(branch) != tip:
+            problems.append(f"{number}: a second run pushed again")
+        problems += lands_cleanly(world, branch, (COSTS,))
+        git("push", "-q", "origin", "main", cwd=world.seed)
+        want = [cost_row("session-a", "5.00")]
+        if "session-a" not in moved:
+            want.insert(0, moved)
+        if on_origin(world, "main", COSTS) != want:
+            problems.append(f"{number}: main has {on_origin(world, 'main', COSTS)}")
+        if problems:
+            return problems
+    # The branch landed, and main's row has grown since: nothing on the branch comes back.
+    done = cost(root)
+    if done.returncode or done.stdout != "nothing to save: main has the cost\n" or world.tip(branch) != tip:
+        problems.append(f"after landing: {(done.returncode, done.stdout, done.stderr)}")
+    world.move_main({COSTS: ledger(cost_row("session-a", "6.00"))})
+    done = cost(root)
+    if done.returncode or done.stdout != "nothing to save: main has the cost\n" or world.tip(branch) != tip:
+        problems.append(f"after main grew: {(done.returncode, done.stdout, done.stderr)}")
+    return problems
 
 
 def a_workspace_with_no_ledger_on_main_gets_one(base):
@@ -1427,6 +1484,7 @@ CASES = [
     a_cost_that_cannot_be_saved_is_refused,
     a_fetch_while_the_cost_is_saved_drops_no_row,
     what_the_cost_branch_holds_is_never_dropped,
+    what_an_open_cost_pr_holds_higher_lands,
     a_workspace_with_no_ledger_on_main_gets_one,
     a_shallow_clone_saves_the_cost,
     the_cost_is_read_through_a_linked_rails_folder,
