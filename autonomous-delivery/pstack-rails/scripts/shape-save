@@ -486,7 +486,8 @@ def save_cost():
     if not any(row_name(row, key) == [session.encode()] for row in rows(work)):
         raise Refused(f"{COSTS} has no row of this session: run session-cost --append first")
     fetch(git, base)
-    onto = f"refs/remotes/origin/{base}"
+    # A commit, not the ref: a fetch of this clone by anything else moves the ref while origin is asked below.
+    onto = git.out("rev-parse", f"refs/remotes/origin/{base}")
     theirs = git.blob(onto, COSTS)
     check_header(theirs, header, f"origin/{base}'s {COSTS}")
     ledger = with_own_rows(theirs, work, key)
