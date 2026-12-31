@@ -26,7 +26,10 @@ playbook and skills. pstack rails adds what a workspace needs around it:
   `scripts/checkpoint check` before it is shown (a Stop hook sends back one
   without its `Checked:` line), and its cost and answer are recorded. Where the
   config says `Shape runs: cloud`, shape runs in a cloud session, started from
-  a link, and it pushes its plan before a checkpoint waits.
+  a link, and it pushes its plan before a checkpoint waits. The session that
+  plans does not write the tickets: after the yes a fresh helper files them
+  from the facts saved in the shape folder, each one once, also when a run
+  stops and another goes on, and its cost lands with the shape.
   `/pstack-rails:create-task` writes each ticket with seven fixed sections
   (problem, context, goals, non-goals, acceptance criteria, functional
   requirements, tech decisions) in Linear, Jira or GitHub Issues. It starts
@@ -143,7 +146,7 @@ To remove it, or to switch delivery systems: `/pstack-rails:teardown`, then
 | `hooks/checkpoint-gate.py`, `hooks/test_checkpoint_gate.py` | Sends back a reply that shows a shape checkpoint with no `Checked:` line that `scripts/checkpoint check` stamped |
 | `hooks/_decisions.py`, `hooks/test_decisions.py` | The decision log: find, read and append rows |
 | `templates/pull_request.md` | The PR briefing: Why, What changed, Verification, Not verified, Decisions and open questions |
-| `skills/shape` | Take an idea to build-ready tickets: the levels and checkpoints, the modifiers, the ticket rules, the plan format, five playbooks and the guide to running shape in the cloud |
+| `skills/shape` | Take an idea to build-ready tickets: the levels and checkpoints, the modifiers, the ticket rules, the plan format, five playbooks, the facts and brief of the filing helper and the guide to running shape in the cloud |
 | `skills/create-project` | Pointer to `shape` |
 | `skills/create-task`, `skills/curate-task`, `skills/implement-task`, `skills/plan-verification`, `skills/ship-task` | File a ticket, with explorers before the draft; take it to ready with pstack designing the how; pick it up and hand it to pstack; pick the verification methods the change needs; land, deploy and QA it on each stage |
 | `trackers/` | One adapter per tracker: Linear, Jira, GitHub Issues |
@@ -161,6 +164,9 @@ To remove it, or to switch delivery systems: `/pstack-rails:teardown`, then
 | `scripts/session-cost`, `scripts/test_session_cost.py` | Prices a session from its transcript, helpers included; `--append` writes its row to `.pstack-rails/costs.tsv` |
 | `scripts/shape-link`, `scripts/test_shape_link.py` | Prints the link that opens a cloud session on claude.ai with a shape ready to send, its repos and its environment picked |
 | `scripts/shape-save`, `scripts/test_shape_save.py` | Commits a shape folder and the two logs, merges `main` when it changed one of them, runs the workspace's `scripts/check` and pushes; refuses `main` |
+| `scripts/shape-filing`, `scripts/test_shape_filing.py` | Says what of an approved shape is left to file (`start`), saves each tracker key as its ticket is created (`key`), then records the cost row and saves; refuses without a logged yes; `check` names what `facts.md` lacks; `plan` prints the plan with the tracker keys |
+| `scripts/fixtures/filing/` | A five-ticket workspace for those tests, a tracker made of files, and `dry-run`, which files it with a real helper (it calls a paid model) |
+| `formal/ShapeFiling.tla`, `formal/check` | TLA+ model of a filing run that dies and runs again |
 | `scripts/decide` | Appends a row to the decision log |
 | `scripts/review-verdict`, `scripts/test_review_verdict.py` | Records a review verdict with the change's patch-id; `check` says whether it still stands |
 | `scripts/contracts-match`, `scripts/test_contracts_match.py` | Picks blast-radius or normal review from `test-tiers.json` `contracts` and the changed files |
@@ -205,11 +211,15 @@ python3 scripts/test_shape_playbooks.py
 python3 scripts/test_session_cost.py
 python3 scripts/test_shape_link.py
 python3 scripts/test_shape_save.py
+python3 scripts/test_shape_filing.py
 python3 scripts/test_review_verdict.py
 python3 scripts/test_contracts_match.py
 python3 scripts/test_break_check.py
 python3 scripts/port-cursor-plugin.py --check
 ```
+
+`formal/check` checks the model of filing with TLC and needs Java: run it when
+`scripts/shape-filing` changes what it writes or in which order.
 
 Add a case with every guard rule change, and a row to `test_sync.py` with every
 change to the sync. The other scripts and hooks have their own `test_*.py` next to
