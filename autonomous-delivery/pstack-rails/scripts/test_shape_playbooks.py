@@ -154,6 +154,12 @@ def a_checkpoint_is_checked_before_the_paid_review(base):
     return [] if ok else ["want check before hash, and again after review.json"]
 
 
+def an_earlier_review_is_removed_before_the_first_check(base):
+    text = section("levels.md", "Showing a checkpoint")
+    before = text.split("`scripts/checkpoint check")[0]
+    return [] if "Remove the `review.json` of an earlier round" in before else ["an old review.json can pass check"]
+
+
 def spent_so_far_leaves_out_earlier_work(base):
     since = "scripts/session-cost --since"
     return [f"{name} does not name {since}" for name, heading in (
@@ -329,6 +335,7 @@ CASES = [
     the_prose_names_no_other_diagram,
     every_playbook_takes_the_steps,
     a_checkpoint_is_checked_before_the_paid_review,
+    an_earlier_review_is_removed_before_the_first_check,
     spent_so_far_leaves_out_earlier_work,
     create_task_takes_next_waves_last_step,
     any_level_0_checkpoint_draws_context,

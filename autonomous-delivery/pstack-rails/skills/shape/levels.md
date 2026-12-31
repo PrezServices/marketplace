@@ -104,13 +104,14 @@ the first line, the diagrams, the reviewers and whether there is a
 `<root>/.pstack-rails/shapes/<slug>/`, in the workspace root, and `<slug>` a
 short name for the idea: one folder per idea, the same one at every level.
 
-1. **Write the files** in `<folder>`: `plan.json` where the table says so
-   (`plan.md`), then `checkpoint.md` from the template above. Its cost line
-   reads `Spent so far: at least $<amount> of a $<target> target, before the
-   review`, with the total `scripts/session-cost` prints. When the session
-   did other work before this playbook (a `next-wave` that `ship-task`
-   starts, say), take it from `scripts/session-cost --since <when the
-   playbook started, ISO 8601>`. When it exits 2, write `Spent so far: not
+1. **Remove the `review.json` of an earlier round**, or `check` could stamp
+   text nobody reviewed. **Write the files** in `<folder>`: `plan.json` where
+   the table says so (`plan.md`), then `checkpoint.md` from the template
+   above. Its cost line reads `Spent so far: at least $<amount> of a $<target>
+   target, before the review`, with the total `scripts/session-cost` prints.
+   When the session did other work before this playbook (a `next-wave` that
+   `ship-task` starts, say), take it from `scripts/session-cost --since <when
+   the playbook started, ISO 8601>`. When it exits 2, write `Spent so far: not
    measured, <its reason>`, never a guess.
 2. **Run `scripts/checkpoint check <folder>`** once and fix everything it
    prints except what it says about `review.json` or a reviewer. Then **run
