@@ -24,7 +24,8 @@ def load(name):
 shape_save, session_cost = load("shape-save"), load("session-cost")
 
 # Nothing here reads or writes the user's git config. The origin is a local path.
-ENV = {**{key: value for key, value in os.environ.items() if not key.startswith("GIT_")},
+ENV = {**{key: value for key, value in os.environ.items()
+          if not key.startswith("GIT_") and key != "CLAUDE_CODE_SESSION_ID"},
        "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
        "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}
@@ -258,14 +259,14 @@ def main_is_refused(base):
     root = world.clone(branch=None)
     world.shape(root)
     before = git("status", "--porcelain", cwd=root), git("rev-parse", "HEAD", cwd=root), world.tip("main")
-    problems = refused(save(root), 1, "main", "shape/a")
+    problems = refused(save(root), 1, "main", "shape/a from origin/main, just fetched")
     if (git("status", "--porcelain", cwd=root), git("rev-parse", "HEAD", cwd=root), world.tip("main")) != before:
         problems.append("something was staged, committed or pushed on main")
     # The branch origin/HEAD names is refused too, and main stays refused beside it.
     git("switch", "-q", "-c", "trunk", cwd=root)
     git("push", "-q", "origin", "HEAD:refs/heads/trunk", cwd=root)
     git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk", cwd=root)
-    problems += refused(save(root), 1, "on trunk")
+    problems += refused(save(root), 1, "on trunk", "from origin/trunk, just fetched")
     git("switch", "-q", "main", cwd=root)
     problems += refused(save(root), 1, "on main")
     git("switch", "-q", "--detach", cwd=root)
@@ -389,7 +390,7 @@ def a_conflict_outside_the_logs_is_aborted(base):
     world.shape(root)
     world.move_main({f"{folder_of('a')}/checkpoint.md": "Change: main's own\n",
                      CHECKPOINTS: f"{CHECKPOINT_HEADER}\n{checkpoint_row('other')}\n"})
-    problems = refused(save(root), 1, f"conflicts in {folder_of('a')}/checkpoint.md", "new branch")
+    problems = refused(save(root), 1, f"conflicts in {folder_of('a')}/checkpoint.md", "`git merge origin/main` by hand")
     if git("status", "--porcelain", cwd=root) or run_git("rev-parse", "-q", "--verify", "MERGE_HEAD", cwd=root).stdout:
         problems.append(f"the merge is left behind: {git('status', '--porcelain', cwd=root)}")
     if table(root, "HEAD", CHECKPOINTS) != [checkpoint_row("a")] or world.tip("shape/a"):
@@ -496,6 +497,289 @@ def a_failed_push_prints_no_credential_and_runs_again(base):
     return problems
 
 
+def on_origin(world, rev, path):
+    """The rows of a log of origin's `rev`."""
+    return git("show", f"{rev}:{path}", cwd=world.origin).split("\n")[1:]
+
+
+def files_of(world, rev, slug="a"):
+    listed = git("ls-tree", "-r", "--name-only", rev, "--", folder_of(slug), cwd=world.origin)
+    return [name.removeprefix(folder_of(slug) + "/") for name in listed.split("\n") if name]
+
+
+def status(root):
+    merging = run_git("rev-parse", "-q", "--verify", "MERGE_HEAD", cwd=root).stdout
+    return git("status", "--porcelain", cwd=root) + merging
+
+
+def a_landed_branch_goes_on_being_used(base):
+    world = World(base)
+    root = world.clone()
+    world.shape(root)
+    write(root, f"{folder_of('a')}/review.json", "[]\n")
+    problems = saved(save(root))
+    world.squash_land("shape/a")
+    world.move_main({CHECKPOINTS: f"{CHECKPOINT_HEADER}\n{checkpoint_row('a')}\n{checkpoint_row('other')}\n",
+                     COSTS: f"{COST_HEADER}\n{cost_row('session-a', '1.00')}\n{cost_row('session-o', '1.00')}\n"})
+    write(root, f"{folder_of('a')}/checkpoint.md", "Change: a, again\n")
+    os.remove(os.path.join(root, folder_of("a"), "review.json"))
+    add_checkpoint(root, "a", "no")
+    add_cost(root, "session-a", "2.00")
+    problems += saved(save(root))
+    for path, want in ((CHECKPOINTS, [checkpoint_row("a"), checkpoint_row("other"), checkpoint_row("a", "no")]),
+                       (COSTS, [cost_row("session-a", "2.00"), cost_row("session-o", "1.00")])):
+        if on_origin(world, "shape/a", path) != want:
+            problems.append(f"{path} has {on_origin(world, 'shape/a', path)}")
+    if files_of(world, "shape/a") != ["checkpoint.md", "stamp.json"]:
+        problems.append(f"the folder holds {files_of(world, 'shape/a')}")
+    if git("show", f"shape/a:{folder_of('a')}/checkpoint.md", cwd=world.origin) != "Change: a, again":
+        problems.append("checkpoint.md is not this branch's")
+    if status(root):
+        problems.append(f"the tree is left dirty: {status(root)}")
+    return problems + lands_cleanly(world, "shape/a", (folder_of("a"), CHECKPOINTS, COSTS))
+
+
+def logs_copied_to_a_new_branch_keep_mains_rows(base):
+    world = World(base)
+    world.move_main({COSTS: f"{COST_HEADER}\n{cost_row('session-o', '1.00')}\n"})
+    root = world.clone()
+    world.shape(root)
+    problems = saved(save(root))
+    world.squash_land("shape/a")
+    world.move_main({CHECKPOINTS: f"{CHECKPOINT_HEADER}\n{checkpoint_row('a')}\n{checkpoint_row('other')}\n",
+                     COSTS: f"{COST_HEADER}\n{cost_row('session-o', '2.00')}\n{cost_row('session-a', '1.00')}\n"
+                            f"{cost_row('session-new', '1.00')}\n"})
+    write(root, f"{folder_of('a')}/checkpoint.md", "Change: a, again\n")
+    add_checkpoint(root, "a", "no")
+    add_cost(root, "session-a", "3.00")
+    again = world.clone("again", "shape/a2")
+    git("checkout", "-q", "origin/shape/a", "--", folder_of("a"), CHECKPOINTS, COSTS, cwd=again)
+    for name in (f"{folder_of('a')}/checkpoint.md", CHECKPOINTS, COSTS):
+        write(again, name, read(root, name).decode())
+    done = save(again, env={**ENV, "CLAUDE_CODE_SESSION_ID": "session-a"})
+    problems += saved(done, branch="shape/a2")
+    for path, want in ((CHECKPOINTS, [checkpoint_row("a"), checkpoint_row("other"), checkpoint_row("a", "no")]),
+                       (COSTS, [cost_row("session-o", "2.00"), cost_row("session-a", "3.00"),
+                                cost_row("session-new", "1.00")])):
+        if on_origin(world, "shape/a2", path) != want:
+            problems.append(f"{path} has {on_origin(world, 'shape/a2', path)}")
+        if path not in done.stderr:
+            problems.append(f"stderr does not name {path}: {done.stderr!r}")
+    return problems + lands_cleanly(world, "shape/a2", (folder_of("a"), CHECKPOINTS, COSTS))
+
+
+def a_branch_made_again_from_main_saves_over_the_landed_one(base):
+    world = World(base)
+    root = world.clone()
+    world.shape(root)
+    problems = saved(save(root))
+    world.squash_land("shape/a")
+    shutil.rmtree(root)
+    root = world.clone()
+    write(root, f"{folder_of('a')}/checkpoint.md", "Next wave: a\n")
+    add_checkpoint(root, "a", "no")
+    add_cost(root, "session-later", "1.00")
+    problems += saved(save(root))
+    for path, want in ((CHECKPOINTS, [checkpoint_row("a"), checkpoint_row("a", "no")]),
+                       (COSTS, [cost_row("session-a", "1.00"), cost_row("session-later", "1.00")])):
+        if on_origin(world, "shape/a", path) != want:
+            problems.append(f"{path} has {on_origin(world, 'shape/a', path)}")
+    if status(root):
+        problems.append(f"the tree is left dirty: {status(root)}")
+    return problems + lands_cleanly(world, "shape/a", (folder_of("a"), CHECKPOINTS, COSTS))
+
+
+def a_waiting_version_on_origin_is_never_lost(base):
+    """origin's branch holds, after the landing, a checkpoint or a row that the new clone never had."""
+    problems = []
+    for number, waiting in enumerate((
+            lambda root: write(root, f"{folder_of('a')}/checkpoint.md", "Change: waiting\n"),
+            lambda root: add_checkpoint(root, "a", "changes"),
+            lambda root: add_cost(root, "session-waiting", "1.00"),
+            lambda root: commit(root, {"notes": "other work\n"}))):
+        world = World(os.path.join(base, str(number)))
+        root = world.clone()
+        world.shape(root)
+        problems += saved(save(root))
+        world.squash_land("shape/a")
+        waiting(root)
+        if number == 3:
+            git("push", "-q", "origin", "shape/a", cwd=root)
+        else:
+            problems += saved(save(root))
+        again = world.clone("again")
+        write(again, f"{folder_of('a')}/checkpoint.md", "Change: from the conversation\n")
+        head, tip = git("rev-parse", "HEAD", cwd=again), world.tip("shape/a")
+        problems += refused(save(again), 1, "merge origin/shape/a")
+        if (git("rev-parse", "HEAD", cwd=again), world.tip("shape/a")) != (head, tip):
+            problems.append(f"{number}: it committed or pushed")
+    return problems
+
+
+def a_folder_that_only_main_changed_is_merged_too(base):
+    world = World(base)
+    root = world.clone()
+    world.shape(root)
+    world.move_main({f"{folder_of('a')}/checkpoint.md": "Change: another session's\n"})
+    problems = refused(save(root), 1, f"conflicts in {folder_of('a')}/checkpoint.md")
+    if status(root) or world.tip("shape/a"):
+        problems.append(f"the merge is left behind, or it pushed: {status(root)}")
+    return problems
+
+
+def a_landed_shape_has_nothing_to_save(base):
+    world = World(base)
+    root = world.clone()
+    world.shape(root)
+    problems = saved(save(root))
+    world.squash_land("shape/a")
+    world.move_main({CHECKPOINTS: f"{CHECKPOINT_HEADER}\n{checkpoint_row('a')}\n{checkpoint_row('other')}\n"})
+    before = git("rev-parse", "HEAD", cwd=root), world.tip("shape/a")
+    problems += nothing(save(root))
+    if (git("rev-parse", "HEAD", cwd=root), world.tip("shape/a")) != before or status(root):
+        problems.append("it committed, pushed or left the tree dirty")
+    return problems
+
+
+def a_file_of_the_folder_that_git_ignores_is_refused(base):
+    world = World(base)
+    world.move_main({".gitignore": "*.json\n.DS_Store\n"})
+    root = world.clone()
+    world.shape(root)
+    write(root, f"{folder_of('a')}/.DS_Store", "mac\n")
+    head = git("rev-parse", "HEAD", cwd=root)
+    problems = refused(save(root), 1, "ignores", f"{folder_of('a')}/stamp.json")
+    if git("rev-parse", "HEAD", cwd=root) != head or world.tip("shape/a"):
+        problems.append("it committed or pushed")
+    os.remove(os.path.join(root, folder_of("a"), "stamp.json"))
+    problems += saved(save(root))
+    return problems + ([] if files_of(world, "shape/a") == ["checkpoint.md"] else [f"{files_of(world, 'shape/a')}"])
+
+
+class Sequence:
+    """Two shapes, each worked on in its own clone, saved, squash-landed and reclaimed in a seeded order. `done`
+    counts the paths of shape-save the run took."""
+
+    def __init__(self, base, seed, done):
+        self.rng, self.world, self.done, self.step = random.Random(seed), World(base), done, 0
+        self.roots, self.sessions, self.waiting = {}, {}, {}
+        self.answers, self.usd = set(), {}  # every checkpoint row and each session's latest cost that was saved
+        self.main_answers, self.main_sessions = set(), set()
+        for slug in ("a", "b"):
+            self.roots[slug] = self.world.clone(f"{slug}-0", f"shape/{slug}")
+            self.sessions[slug] = f"{slug}-0"
+            self.waiting[slug] = False
+
+    def change(self, slug):
+        root, folder = self.roots[slug], folder_of(slug)
+        first = not os.path.exists(os.path.join(root, folder))
+        if first or self.rng.random() < 0.8:
+            write(root, f"{folder}/checkpoint.md", f"Change: {slug} {self.step}\n")
+        if self.rng.random() < 0.6:
+            add_checkpoint(root, slug, f"answer-{self.step}")
+            self.answers.add(checkpoint_row(slug, f"answer-{self.step}"))
+        if self.rng.random() < 0.7:
+            add_cost(root, self.sessions[slug], f"{self.step}.00")
+            self.usd[self.sessions[slug]] = cost_row(self.sessions[slug], f"{self.step}.00")
+        review = os.path.join(root, folder, "review.json")
+        if self.rng.random() < 0.3:
+            os.remove(review) if os.path.exists(review) else write(root, f"{folder}/review.json", "[]\n")
+
+    def rows_are_wrong(self, rev, own):
+        """What the two logs of origin's `rev` lack or repeat. `own` are the slugs whose saved rows it must hold."""
+        answers, costs = on_origin(self.world, rev, CHECKPOINTS), on_origin(self.world, rev, COSTS)
+        sessions = [row.split("\t")[1] for row in costs]
+        found = []
+        if len(answers) != len(set(answers)) or len(sessions) != len(set(sessions)):
+            found.append(f"a row twice on {rev}: {answers} {costs}")
+        mine = {row for row in self.answers if row.split("\t")[1] in own}
+        lost = sorted((self.main_answers | mine) - set(answers))
+        lost += sorted(self.main_sessions - set(sessions))
+        lost += [row for session, row in self.usd.items() if session[0] in own and row not in costs]
+        return found + ([f"{rev} lacks {lost}"] if lost else [])
+
+    def save(self, slug):
+        root, branch = self.roots[slug], f"shape/{slug}"
+        done = save(root, slug, env={**ENV, "CLAUDE_CODE_SESSION_ID": self.sessions[slug]})
+        if done.returncode or not done.stdout.startswith(("saved ", "nothing to save ")):
+            return [f"save {slug}: {(done.returncode, done.stdout, done.stderr)}"]
+        folder = git("rev-parse", f"HEAD:{folder_of(slug)}", cwd=root)
+        held = [rev for rev in (branch, "main")
+                if run_git("rev-parse", "-q", "--verify", f"{rev}:{folder_of(slug)}", cwd=self.world.origin)
+                .stdout.strip() == folder]
+        if status(root) or not held:
+            return [f"save {slug}: origin lacks the folder, or the tree is dirty: {status(root)}"]
+        if not done.stdout.startswith("saved "):
+            return []
+        self.waiting[slug] = True
+        for subject in git("log", "--format=%s", f"{branch}", "--not", "main", cwd=self.world.origin).split("\n"):
+            self.done[subject] += 1
+        merged = run_git("merge-tree", "--write-tree", "main", branch, cwd=self.world.origin)
+        return self.rows_are_wrong(branch, slug) + (
+            [f"{branch} does not merge: {merged.stdout}"] if merged.returncode else [])
+
+    def land(self, slug):
+        branch = f"shape/{slug}"
+        if not os.path.exists(os.path.join(self.roots[slug], folder_of(slug))):
+            return []
+        problems = self.save(slug)
+        if problems or not self.waiting[slug]:
+            return problems
+        self.world.squash_land(branch)
+        self.waiting[slug] = False
+        self.done["landed"] += 1
+        problems = self.rows_are_wrong("main", slug)
+        if git("rev-parse", f"main:{folder_of(slug)}", cwd=self.world.origin) != git(
+                "rev-parse", f"{branch}:{folder_of(slug)}", cwd=self.world.origin):
+            problems.append(f"main's folder of {slug} is not the branch's")
+        self.main_answers = set(on_origin(self.world, "main", CHECKPOINTS))
+        self.main_sessions = {row.split("\t")[1] for row in on_origin(self.world, "main", COSTS)}
+        if self.rng.random() < 0.2:
+            git("branch", "-q", "-D", branch, cwd=self.world.origin)
+        return problems
+
+    def reclaim(self, slug):
+        """The clone is gone. A shape that waits comes back from its branch, and a landed one from main too."""
+        branch = f"shape/{slug}"
+        if not os.path.exists(os.path.join(self.roots[slug], folder_of(slug))):
+            return []
+        shutil.rmtree(self.roots[slug])
+        root = self.roots[slug] = self.world.clone(f"{slug}-{self.step}", branch=None)
+        if not self.waiting[slug] and (not self.world.tip(branch) or self.rng.random() < 0.7):
+            git("switch", "-q", "-c", branch, cwd=root)
+            self.done["made again from main"] += 1
+            if self.rng.random() < 0.5:
+                self.sessions[slug] = f"{slug}-{self.step}"
+        else:
+            git("switch", "-q", branch, cwd=root)
+        return []
+
+    def run(self, steps):
+        for self.step in range(1, steps + 1):
+            slug = self.rng.choice("ab")
+            operation = self.rng.choices((self.save, self.land, self.reclaim), (5, 3, 2))[0]
+            if operation == self.save:
+                self.change(slug)
+            try:
+                problems = operation(slug)
+            except RuntimeError as error:  # a git command of the harness, such as a landing, failed
+                problems = [str(error)]
+            if problems:
+                return [f"step {self.step}: {problem}" for problem in problems]
+        return []
+
+
+def random_sequences_keep_every_row(base):
+    done = Counter()
+    for seed in (1, 2, 3, 4):
+        problems = Sequence(os.path.join(base, str(seed)), seed, done).run(22)
+        if problems:
+            return [f"seed {seed}, {problem}" for problem in problems[:3]]
+    paths = ("landed", "made again from main", "shape: merge origin/main into shape/a",
+             "shape: merge origin/shape/a into shape/a")
+    return [f"no sequence took the path {path!r}: {dict(done)}" for path in paths if not done[path]]
+
+
 def random_logs(rng, keyed):
     """(merge base, base, ours) as three logs that only append, or replace their own session's row."""
     def row(name, version):
@@ -580,6 +864,14 @@ CASES = [
     a_linked_rails_folder_saves_in_the_repo_that_holds_it,
     git_variables_of_another_repo_are_ignored,
     a_failed_push_prints_no_credential_and_runs_again,
+    a_landed_branch_goes_on_being_used,
+    logs_copied_to_a_new_branch_keep_mains_rows,
+    a_branch_made_again_from_main_saves_over_the_landed_one,
+    a_waiting_version_on_origin_is_never_lost,
+    a_folder_that_only_main_changed_is_merged_too,
+    a_landed_shape_has_nothing_to_save,
+    a_file_of_the_folder_that_git_ignores_is_refused,
+    random_sequences_keep_every_row,
     the_merge_keeps_every_row_once,
     a_row_repeated_on_purpose_is_counted,
 ]
