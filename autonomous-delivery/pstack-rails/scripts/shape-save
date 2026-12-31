@@ -25,15 +25,14 @@ and nothing else, on the branch shape/cost-<session id>. It runs from any branch
 work tree as they are. <root> is where `session-cost --append` writes: the nearest folder here or above with a
 .pstack-rails, read through its link.
 
-  1. takes main's .pstack-rails/costs.tsv plus the work tree's rows. Of a session that both have, the row with the
-     higher usd stays, and on equal usd the work tree's
+  1. takes main's .pstack-rails/costs.tsv plus the work tree's rows, plus the rows of origin's tip of the branch that
+     these two lack or hold at a lower usd. Of a session that two of them have, the row with the higher usd stays
   2. stops at `nothing to save` when main already has those rows
   3. commits that file alone in a temporary worktree of main, records origin's tip of the branch as merged when it
      has one, runs <root>/scripts/check there, and pushes, with the hooks on and never forced
 
-It refuses an origin branch that holds what the push would drop: another changed file, or a row of a session that the
-new ledger lacks or has at a lower usd. It prints `saved the cost on shape/cost-<session id> at <sha>` or `nothing to
-save: main has the cost`.
+It refuses an origin branch that changed another file, which the push would drop. It prints
+`saved the cost on shape/cost-<session id> at <sha>` or `nothing to save: main has the cost`.
 
 Exit: 0 saved, or nothing to save; 1 refused, for a reason the session fixes; 2 a bad argument or something it
 cannot read. On 1 and 2 `shape-save: <reason>` is on stderr.
@@ -447,18 +446,15 @@ def worktree(git, rev):
             git.run("worktree", "remove", "--force", top)
 
 
-def record_cost_tip(git, base, branch, tip, ledger):
-    """Make `tip`, origin's `branch`, a second parent of HEAD, which holds `ledger` on top of origin's `base`. HEAD's
-    files stay. Refused when `tip` holds what that drops."""
+def record_cost_tip(git, base, branch, tip):
+    """Make `tip`, origin's `branch`, a second parent of HEAD, which holds the ledger, `tip`'s rows with it, on top of
+    origin's `base`. HEAD's files stay. Refused when `tip` changed another file, which that drops."""
     # The clone of a cloud session is shallow, and can end above the commit that `tip` started from.
     if git.run("merge-base", tip, "HEAD").returncode and git.out("rev-parse", "--is-shallow-repository") == "true":
         git.out("fetch", "-q", "--no-tags", "--unshallow", "origin", f"+refs/heads/{base}:refs/remotes/origin/{base}")
     fork = fork_point(git, tip, base)
     ledger_path = git.out("rev-parse", "--show-prefix") + COSTS
     dropped = sorted(set(changed_paths(git, fork, tip)) & set(changed_paths(git, "HEAD", tip)) - {ledger_path})
-    old = git.blob(tip, COSTS)
-    check_header(old, LOGS[COSTS][0], f"origin/{branch}'s {COSTS}")
-    dropped += [f"the cost row {row.decode(errors='replace')!r}" for row in lacked(rows(ledger), rows(old), 1)]
     if dropped:
         raise Refused(f"origin's {branch} holds what this push would drop: {', '.join(dropped)}. Land that on {base} "
                       "and run again")
@@ -491,10 +487,16 @@ def save_cost():
     theirs = git.blob(onto, COSTS)
     check_header(theirs, header, f"origin/{base}'s {COSTS}")
     ledger = with_own_rows(theirs, work, key)
-    if rows(ledger) == rows(theirs):
-        return f"nothing to save: {base} has the cost"
     branch = f"shape/cost-{session}"
     tip = origin_tip(git, branch)
+    if tip:
+        old = git.blob(tip, COSTS)
+        check_header(old, header, f"origin/{branch}'s {COSTS}")
+        # Only what the branch alone holds, or holds higher: a branch that has landed brings nothing old back.
+        more = lacked(rows(ledger), rows(old), key)
+        ledger = with_own_rows(ledger, b"\n".join((header.encode(), *more)), key)
+    if rows(ledger) == rows(theirs):
+        return f"nothing to save: {base} has the cost"
     with worktree(git, onto) as fresh:
         path = os.path.join(fresh.root, COSTS)
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -507,7 +509,7 @@ def save_cost():
             if same and fresh.run("merge-base", "--is-ancestor", onto, tip).returncode == 0:
                 return f"saved the cost on {branch} at {fresh.out('rev-parse', '--short', tip)}"
             if fresh.run("merge-base", "--is-ancestor", tip, "HEAD").returncode:
-                record_cost_tip(fresh, base, branch, tip, ledger)
+                record_cost_tip(fresh, base, branch, tip)
         run_check(fresh, "nothing is pushed")
         pushed = fresh.run("push", "origin", f"HEAD:refs/heads/{branch}")
         if pushed.returncode:

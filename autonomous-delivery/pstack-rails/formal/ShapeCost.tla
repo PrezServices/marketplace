@@ -4,13 +4,15 @@
    shape's own PR lands from a branch that can hold an older row of it, another
    session's row moves on main, a person commits on the cost branch and the
    checkout changes the rows it holds. A ledger is one value per session, 0 for
-   no row. Where two ledgers meet, the higher value of a session stays. *)
+   no row. Where two ledgers meet, main's, the checkout's and the cost branch's,
+   the higher value of a session stays. *)
 EXTENDS Naturals
 
 CONSTANTS MaxSpend,
           WorkWins,     \* broken: the checkout's row of another session replaces main's
-          NoDropCheck,  \* broken: pushes over a branch that holds what the push drops
-          StaleWins     \* broken: the older row of the shape's branch replaces main's
+          NoDropCheck,  \* broken: pushes over a branch that holds a file the push drops
+          StaleWins,    \* broken: the older row of the shape's branch replaces main's
+          NoTipRows     \* broken: pushes without the rows the cost branch holds
 
 VARIABLES mine,     \* this session's cost, as session-cost --append wrote it
           held,     \* the checkout's row of another session
@@ -55,10 +57,13 @@ Landing ==
      IF s = "me" THEN Higher(main[s], mine)
      ELSE IF WorkWins /\ held # 0 THEN held ELSE Higher(main[s], held)]
 
-Drops ==
-  /\ branch.there
-  /\ \/ branch.file /\ ~note
-     \/ \E s \in Sessions : branch.led[s] > Landing[s]
+\* What a run pushes: that, with what the cost branch holds higher.
+Pushed ==
+  [s \in Sessions |->
+     IF branch.there /\ ~NoTipRows THEN Higher(Landing[s], branch.led[s]) ELSE Landing[s]]
+
+\* The push would drop the person's file.
+Drops == branch.there /\ branch.file /\ ~note
 
 Spend ==
   /\ mine < MaxSpend
@@ -68,11 +73,11 @@ Spend ==
 \* One run that pushes. A run that finds nothing to save, finds it saved or is refused changes nothing.
 Save ==
   /\ mine > 0
-  /\ Landing # main
-  /\ ~(branch.there /\ branch.led = Landing /\ branch.onto = main)
+  /\ Pushed # main
+  /\ ~(branch.there /\ branch.led = Pushed /\ branch.onto = main)
   /\ NoDropCheck \/ ~Drops
-  /\ branch' = [there |-> TRUE, led |-> Landing, onto |-> main, file |-> FALSE]
-  /\ hadRow' = (hadRow \/ Landing["other"] # 0)
+  /\ branch' = [there |-> TRUE, led |-> Pushed, onto |-> main, file |-> FALSE]
+  /\ hadRow' = (hadRow \/ Pushed["other"] # 0)
   /\ UNCHANGED <<mine, held, main, note, wrote>>
 
 \* A squash merge, row by row: git stops where both sides changed a row in different ways.
