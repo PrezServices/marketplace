@@ -180,13 +180,13 @@ class Workspace:
     def path(self, name):
         return os.path.join(self.folder, name)
 
-    def run(self, *args, **env):
+    def run(self, *args, cwd=None, **env):
         """env overrides the variables; a None value unsets one."""
         variables = {**os.environ, "HOME": self.home, "CLAUDE_CONFIG_DIR": self.config,
                      "CLAUDE_CODE_SESSION_ID": SESSION, **env}
         variables = {name: value for name, value in variables.items() if value is not None}
         return subprocess.run([CHECKPOINT, *args], capture_output=True, text=True, timeout=20, env=variables,
-                              cwd=os.path.dirname(self.root))
+                              cwd=cwd or os.path.dirname(self.root))
 
 
 def compare(done, code, out="", err=""):
@@ -560,6 +560,100 @@ def a_link_to_the_shape_folder_is_followed(base):
     return compare(space.run("check", link), 0, out=f"findings: none\nChecked: {digest(complete())[:12]}\n")
 
 
+def linked(base, target, part=""):
+    """A complete workspace whose .pstack-rails, or its `part`, is a link to `target` under `base`."""
+    space = Workspace(base, complete())
+    link = os.path.join(space.root, ".pstack-rails", part).rstrip(os.sep)
+    store = os.path.join(base, target)
+    os.makedirs(os.path.dirname(store), exist_ok=True)
+    os.rename(link, store)
+    os.symlink(store, link)
+    return space, store
+
+
+def checked_then_logged(space, folder, **where):
+    """Problems of `check` then `log` on `folder`, with the row expected in space.log."""
+    done = space.run("check", folder, **where)
+    problems = compare(done, 0, out=f"findings: none\nChecked: {digest(complete())[:12]}\n")
+    return problems or logged(space, folder=folder, **where)
+
+
+def a_link_to_another_folders_pstack_rails_logs_there(base):
+    # As in a cloud session: ~/.pstack-rails links to the .pstack-rails of the repo that commits the log.
+    space, store = linked(base, "repo/.pstack-rails")
+    space.log = os.path.join(store, "checkpoints.tsv")
+    return checked_then_logged(space, space.folder)
+
+
+def a_link_to_a_store_with_another_name_keeps_the_workspace(base):
+    problems = []
+    for number, (argument, inside, pwd) in enumerate((
+            (lambda space: space.folder, None, None),
+            (lambda space: SHAPE, "root", "root"),
+            (lambda space: SHAPE, "root", None),
+            (lambda space: SHAPE, "root", "config"),  # A PWD left over from another folder.
+            (lambda space: SHAPE, "root", "home"),  # A PWD that points nowhere.
+            (lambda space: ".", "folder", "folder"))):
+        space, store = linked(os.path.join(base, str(number)), "store/rails")
+        where = {"cwd": getattr(space, inside) if inside else None, "PWD": getattr(space, pwd) if pwd else None}
+        problems += checked_then_logged(space, argument(space), **where)
+        if not os.path.islink(os.path.join(space.root, ".pstack-rails")):
+            problems.append(".pstack-rails is no longer a link")
+        if not contents(os.path.join(store, "checkpoints.tsv")):
+            problems.append("no row in the store")
+    return problems
+
+
+def a_link_at_shapes_keeps_the_workspace(base):
+    problems = []
+    for number, inside in enumerate((False, True)):
+        space, _ = linked(os.path.join(base, str(number)), "elsewhere/kept", "shapes")
+        where = {"cwd": space.folder, "PWD": space.folder} if inside else {}
+        problems += checked_then_logged(space, "." if inside else space.folder, **where)
+    return problems
+
+
+def a_store_with_another_name_names_no_workspace(base):
+    space, store = linked(base, "store/rails")
+    bare = os.path.join(store, "shapes", SLUG)
+    problems = []
+    runs = [(bare, {})] + [(".", {"cwd": bare, "PWD": pwd})
+                           for pwd in (None, "", ".", space.root, os.path.join(base, "gone"))]
+    for folder, where in runs:
+        reason = f"not a shape folder: {folder} (want <root>/.pstack-rails/shapes/<slug>)"
+        for args in (("check", folder), ("hash", folder), ("log", folder, *flags_of())):
+            problems += compare(space.run(*args, **where), 2, err=refusal(reason))
+    if os.path.exists(space.path("stamp.json")) or os.path.exists(space.log):
+        problems.append("a refused run wrote a file")
+    return problems
+
+
+def dot_dot_after_a_link_does_not_point_at_another_folder(base):
+    space, _ = linked(base, "store/rails")
+    # As typed, hop/../work collapses to the workspace. On disk it is other/work.
+    other, _ = linked(os.path.join(base, "other"), "store/rails")
+    os.makedirs(os.path.join(base, "other", "deep"))
+    os.symlink(os.path.join(base, "other", "deep"), os.path.join(base, "hop"))
+    folder = os.path.join(base, "hop", "..", "work", SHAPE)
+    reason = f"not a shape folder: {folder} (want <root>/.pstack-rails/shapes/<slug>)"
+    problems = compare(space.run("check", folder), 2, err=refusal(reason))
+    if os.path.exists(space.path("stamp.json")) or os.path.exists(other.path("stamp.json")):
+        problems.append("a refused check wrote a stamp")
+    return problems
+
+
+def the_workspace_is_read_from_the_folder_alone(base):
+    space, _ = linked(base, "store/rails")
+    other = Workspace(os.path.join(base, "other"), complete())
+    write(os.path.join(other.root, ".pstack-rails", "config.md"), "configured\n")
+    cwd = os.path.join(base, "unrelated")
+    os.makedirs(cwd)
+    problems = checked_then_logged(space, space.folder, cwd=cwd, PWD=other.root, CLAUDE_PROJECT_DIR=other.root)
+    if os.path.exists(other.log):
+        problems.append("the row went to CLAUDE_PROJECT_DIR")
+    return problems
+
+
 def only_a_shape_folder_is_taken(base):
     space = Workspace(base, complete())
     stray = os.path.join(space.root, "shapes", SLUG)
@@ -640,12 +734,13 @@ def checked_space(base, start="Change:", before=None):
     return space
 
 
-def logged(space, start="Change:", answer="yes", reason="small enough", before=HEADER, project="Sync", **env):
+def logged(space, start="Change:", answer="yes", reason="small enough", before=HEADER, project="Sync", folder=None,
+           **env):
     """Problems of one `log` run that should add one row after `before`."""
     first = row_of(start)[0]
     level, proposed = first.split(": ", 1)
     days = [datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")]
-    done = space.run("log", space.folder, *flags_of(answer=answer, reason=reason, project=project), **env)
+    done = space.run("log", folder or space.folder, *flags_of(answer=answer, reason=reason, project=project), **env)
     days.append(datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d"))
     problems = compare(done, 0, out=f"logged {level} ({answer}) in {space.log}\n")
     checked = digest(complete(start))[:12]
@@ -767,6 +862,9 @@ def the_readme_lists_this_test(base):
 
 FUNCTIONS = [
     hash_prints_the_sha256, the_config_defaults_to_the_home_folder, a_link_to_the_shape_folder_is_followed,
+    a_link_to_another_folders_pstack_rails_logs_there, a_link_to_a_store_with_another_name_keeps_the_workspace,
+    a_link_at_shapes_keeps_the_workspace, a_store_with_another_name_names_no_workspace,
+    dot_dot_after_a_link_does_not_point_at_another_folder, the_workspace_is_read_from_the_folder_alone,
     only_a_shape_folder_is_taken, a_missing_checkpoint_refuses_hash_and_log, bad_arguments_are_refused,
     log_creates_the_file_and_appends, log_takes_level_and_proposed_from_the_first_line,
     log_keeps_each_cell_on_one_line, log_works_with_no_review_and_no_config,

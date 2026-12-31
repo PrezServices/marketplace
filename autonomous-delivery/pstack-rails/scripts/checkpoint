@@ -11,6 +11,10 @@
   stamp.json     written by `check` only, and removed by a `check` that has findings
   facts.md       never read
 
+<root> is the folder that really holds .pstack-rails. When the resolved <folder> does not have that form, because
+.pstack-rails or shapes is a link to a folder with another name, <root> is the folder that holds the link, read from
+<folder> as typed, with a relative one joined to $PWD. CLAUDE_PROJECT_DIR and the folders above are not used.
+
 `hash` prints the sha256 of the bytes of checkpoint.md followed by those of plan.json, when the folder has one.
 
 `check` prints `findings: none` and then `Checked: <first 12 of the hash>`, or `findings:` and one finding per
@@ -136,14 +140,32 @@ def parse_args(argv):
     return args
 
 
-def shape_folder(argument):
-    path = os.path.realpath(argument)
+def typed_path(argument):
+    """`argument` made absolute as the shell names it: `..` collapsed and no link resolved."""
+    base = os.getcwd()
+    pwd = os.environ.get("PWD", "")
+    # A PWD left over from another folder is not the shell's.
+    if os.path.isabs(pwd) and os.path.realpath(pwd) == os.path.realpath(base):
+        base = pwd
+    return os.path.normpath(os.path.join(base, argument))
+
+
+def root_and_slug(path):
+    """(<root>, <slug>) of <root>/.pstack-rails/shapes/<slug>, or None when `path` has another form."""
     shapes, slug = os.path.split(path)
     rails, shapes_name = os.path.split(shapes)
     root, rails_name = os.path.split(rails)
-    if not os.path.isdir(path) or (rails_name, shapes_name) != (".pstack-rails", "shapes"):
+    return (root, slug) if (rails_name, shapes_name) == (".pstack-rails", "shapes") else None
+
+
+def shape_folder(argument):
+    real = os.path.realpath(argument)
+    path = real if root_and_slug(real) else typed_path(argument)
+    found = root_and_slug(path)
+    # Collapsing `..` after a link can name another folder than the argument does.
+    if not found or not os.path.isdir(real) or os.path.realpath(path) != real:
         raise Unreadable(f"not a shape folder: {argument} (want <root>/.pstack-rails/shapes/<slug>)")
-    return Shape(path, root, slug)
+    return Shape(real, *found)
 
 
 def read(path):
