@@ -5,10 +5,14 @@ code and opens no branch. It runs when a ticket of a shaped project lands
 (`ship-task` calls it), when a ticket is filed into one, and when the person
 asks for a re-plan.
 
-It replaces a full re-pass. It starts no explorers and no review panel of
-its own.
+It replaces a full re-pass. It starts no explorers of its own.
 
-**Target:** about 2 USD, plus 1 to 2 USD per ticket it completes.
+**Target:** about 2 USD, plus 1 to 2 USD per ticket it completes, the review
+included.
+
+| First line | Diagrams | Reviewers | plan.json |
+| --- | --- | --- | --- |
+| `Next wave:` | `waves` | 1 | yes |
 
 A routine next wave takes **one yes**, at step 5. `../levels.md` says what
 routine means.
@@ -37,7 +41,8 @@ ticket before the yes. A missing north star table is not a conflict.
    longer routine.
 2. **Rebuild the open plan from the tracker**: every open ticket and stub of
    the project, and its blockers with their artifacts, as `../plan.md`
-   shows. Run `scripts/graph` and `scripts/shape-check`.
+   shows, in `plan.json` in the project's shape folder. Run `scripts/graph`
+   and `scripts/shape-check`.
 3. **Find the stubs whose turn has come**: those whose blockers are all
    done. Reassess each one against the code that exists now, and give it one
    verdict with a one-line reason:
@@ -55,24 +60,29 @@ ticket before the yes. A missing north star table is not a conflict.
 4. **Add a stub only when it advances a north star criterion**, and say
    which one. A follow-up that advances none is told to the person in one
    line, not filed.
-5. **The one checkpoint**, by `../levels.md`: the reassessed commitments on
-   one page, each with its verdict, checked against `../ticket-rules.md`
-   (logic in the service, one repo, criteria the builder can check, human
-   checks in the one QA pass, no GitHub Actions checks or crons), and the
-   diagram with the done parts marked and this wave highlighted. Offer a
-   design review where `system.md`'s triggers apply. Only a review the
-   person accepts adds a yes. When no ticket's turn has come and nothing
-   changes, there is no checkpoint: go to step 7.
-6. On the yes, apply the verdicts in the tracker, complete each ticket of
-   the wave through `create-task`, and hand each one over (`../SKILL.md`,
-   "Handing over"): the `ready` status and the ready cue in the same step
-   (such as Todo and `ready-for-dev`). A person's `setup` ticket is not
-   handed over.
-7. **Update the big picture text first**, then redraw the diagram from it,
-   then the project description's cut (its `## Waves` section, from
-   `scripts/graph`) and the person's steps. A project with no north star
-   table has only its **Waves**, **Blockers** and **The person's steps**
-   sections updated.
+5. **The one checkpoint**: the reassessed commitments on one page, each with
+   its verdict, checked against `../ticket-rules.md` (logic in the service,
+   one repo, criteria the builder can check, human checks in the one QA pass,
+   no GitHub Actions checks or crons), and the `waves` diagram: what
+   `scripts/graph --mermaid` prints for `plan.json` as you propose it. Offer a
+   design review where `system.md`'s triggers apply. Only a design review the
+   person accepts adds a yes. Take `../levels.md`, "Showing a checkpoint":
+   the review, `scripts/session-cost --append` (`--playbook next-wave --level
+   "Next wave"`, `--target` 2 plus 2 per ticket to complete),
+   `scripts/checkpoint check`, then the reply. When no ticket's turn has come
+   and nothing changes, there is no checkpoint: go to step 7.
+6. Log the answer with `scripts/checkpoint log`. On the yes, apply the
+   verdicts in the tracker, complete each ticket of the wave through
+   `create-task`, and hand each one over (`../SKILL.md`, "Handing over"): the
+   `ready` status and the ready cue in the same step (such as Todo and
+   `ready-for-dev`). A person's `setup` ticket is not handed over.
+7. **Update the big picture text first**, then redraw the description's
+   `container` diagram from it, then the project description's cut (its
+   `## Waves` section, from `scripts/graph`) and the person's steps. A project
+   with no north star table has only its **Waves**, **Blockers** and **The
+   person's steps** sections updated.
+8. **Last**, on every way out, run `scripts/session-cost --append` with the
+   same flags.
 
 Done when the open blockers in the tracker, each open ticket's
 `**Blocked by**` list, the project description and the diagram say the same

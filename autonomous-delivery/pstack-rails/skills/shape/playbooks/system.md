@@ -6,10 +6,32 @@ tickets that can start now carry the ready cue.
 
 Use it when the idea needs several parts that must work together. Read
 `../levels.md` and `../ticket-rules.md` first, and the workspace's principles
-file. It takes the person's yes at every level, one level at a time.
+file. It takes the person's yes at every level, one level at a time, unless
+they asked for one checkpoint for the whole system.
 
 **Target:** about 5 USD for levels 0 to 2, then 1 to 2 USD per build-ready
-ticket, and about 3 USD for a design review.
+ticket, and about 3 USD for a design review, reviews included.
+
+| First line | Diagrams | Reviewers | plan.json |
+| --- | --- | --- | --- |
+| `Level 0:` | `context` | 1 | no |
+| `Level 1:` | `container`, `sequence` | 1 | no |
+| `Level 2:` | `container` | 2 | yes |
+| `Level 3:` | none required | 1 | yes |
+| `Level 4:` | none required | 1 | yes |
+| `Levels 0 to 3:` | `context`, `container`, `sequence` | 2 | yes |
+
+## Each checkpoint
+
+Every level ends in one, by `../levels.md`, "Showing a checkpoint": the
+review by this table's reviewers, `scripts/session-cost --append` (`--playbook
+system`, the level as `--level`, such as `"Level 2"`), `scripts/checkpoint
+check`, the reply, and `scripts/checkpoint log` on the answer. `--target` is 5
+through level 2, plus 2 for each build-ready ticket at level 3 and 3 for a
+design review.
+
+The `context` diagram of level 0 shows the project as one block, who uses it
+and what it talks to.
 
 ## Level 1: the big picture
 
@@ -28,12 +50,11 @@ ticket, and about 3 USD for a design review.
 3. Write the **big picture** as text: each part with one line on what it
    does and whether it exists, what flows between the parts, and what is
    outside the project.
-4. Draw the diagram from that text: a block per part, an arrow per flow,
-   existing parts marked. At most twelve blocks. It is a Claude Whiteboard
-   when the session can make one, else ASCII in a fenced block in the big
-   picture text. The project has this one diagram (`../levels.md`, rule 4).
-5. Checkpoint. Ask what the person would change in the picture, and each
-   question whose answer would change the cut.
+4. Draw two Mermaid diagrams from that text: `container`, a block per part
+   and an arrow per flow, existing parts marked, at most twelve blocks; and
+   `sequence`, the main case through those parts.
+5. Checkpoint `Level 1:`. Ask what the person would change in the picture,
+   and each question whose answer would change the cut.
 
 ## Level 2: the cut
 
@@ -53,31 +74,27 @@ ticket, and about 3 USD for a design review.
    item that advances no criterion is dropped or raised as a question.
 4. **List the person's steps**: each `setup` ticket, each decision, and the
    one human QA pass, by `create-task`'s rules.
-5. Write the plan as `../plan.md` shows, and run `scripts/graph` and
-   `scripts/shape-check` on it. A flag for a missing artifact, a late setup
-   or a blocking docs ticket is fixed.
+5. Write `plan.json` in the shape folder, as `../plan.md` shows, and run
+   `scripts/graph` and `scripts/shape-check` on it. A flag for a missing
+   artifact, a late setup or a blocking docs ticket is fixed.
    `chain`, `narrow` and `fan-out` are reported and not re-cut: the slice is
    allowed to be a chain. Parallel work is taken where it is free and is
    never a reason to cut differently.
-6. **One review of the cut**, by pstack's `interrogate` with the models of
-   the `interrogate reviewers` line. Reviewers look for a missing seam, a
-   hidden dependency, a slice that skips a real part, and an item that
-   advances no criterion. They are `general-purpose` agents, and each prompt
-   names the absolute path of that skill's `SKILL.md`, or the spawn is
-   refused. The human QA pass ticket is not reviewed. It runs once, and
-   again only when the cut changes.
-7. Checkpoint: the level 1 diagram with the slice highlighted and the later
-   items numbered in order, the one-line list, the person's steps, and each
-   finding with what was done about it.
+6. **The review of the cut** is this checkpoint's review: two reviewers
+   (`../levels.md`, "The review").
+7. Checkpoint `Level 2:`: the level 1 `container` diagram with the slice
+   highlighted and the later items numbered in order, the one-line list, the
+   person's steps, and what the review changed where a finding was answered
+   `fixed`.
 
 On the yes, create the project (the adapter's container), or reuse the open
-one named. Write its description: north star, big picture text, links, the
-cut and the person's steps, laid out as `../plan.md` shows. Then file each
-later item as a **stub** through `create-task`: Problem statement, Context
-(with its criterion and its `**Blocked by**` list), Goals, Non-goals and
-Acceptance criteria, with "Design when its turn comes" as its Functional
-requirements. A stub has no ready cue. It is there for order and guidance,
-and is reassessed when its turn comes.
+one named. Write its description: north star, big picture text and its
+`container` diagram, links, the cut and the person's steps, laid out as
+`../plan.md` shows. Then file each later item as a **stub** through
+`create-task`: Problem statement, Context (with its criterion and its
+`**Blocked by**` list), Goals, Non-goals and Acceptance criteria, with "Design
+when its turn comes" as its Functional requirements. A stub has no ready cue.
+It is there for order and guidance, and is reassessed when its turn comes.
 
 When tickets get tracker keys, here and at level 3, replace the short labels
 in the plan, the description and the diagram. The description's **Waves**
@@ -94,7 +111,7 @@ takes the output of a last run of `scripts/graph`.
    ticket, human checks in the one QA pass, no GitHub Actions checks or
    crons.
 3. Offer a design review for a ticket that meets a trigger below.
-4. Checkpoint.
+4. Checkpoint `Level 3:`.
 5. On the yes, write each ticket in full through `create-task`, as that
    skill stands. Hand over each build ticket and Question (`../SKILL.md`,
    "Handing over"): the `ready` status and the ready cue in the same step
@@ -114,10 +131,26 @@ offers it and the person accepts. Offer it for:
 - anything the standing orders send to formal checks;
 - a design the review of the cut disagreed on.
 
-Run pstack's `architect` for that part. Show the components, the contracts,
-what is deployed where, what it costs to run, and a table of the
-alternatives rejected. While it is open, that ticket's design waits for the
-yes. A declined offer costs nothing and the ticket goes on.
+Run pstack's `architect` for that part. The `Level 4:` checkpoint shows the
+components, the contracts, what is deployed where, what it costs to run, and a
+decision table of the alternatives rejected. Work with no plan gets a
+`plan.json` holding that one ticket. While it is open, that ticket's design
+waits for the yes. A declined offer costs nothing and the ticket goes on.
+
+## One checkpoint for all levels
+
+Only when the person asked for one checkpoint for the whole system
+(`../levels.md`, rule 1). Draft levels 0 to 3 without stopping: the idea, the
+north star and big picture, the cut and the wave's commitments, with the
+`context`, `container` (slice and order marked) and `sequence` diagrams and
+`plan.json`. Show one `Levels 0 to 3:` checkpoint, reviewed by two. After that
+yes, create the project, file the stubs and write the wave's tickets, as
+levels 2 and 3 say.
+
+## Last
+
+Before the reply that ends the run, at whatever level it stops, run
+`scripts/session-cost --append` once more.
 
 **Reply:** the level reached, the links, what waits on the person, and what
 was spent against the target.

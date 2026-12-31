@@ -6,7 +6,8 @@ each script.
 
 ## The JSON plan
 
-Kept in the session's scratch folder and rebuilt from the tracker each time:
+Kept in `.pstack-rails/shapes/<slug>/plan.json` and rebuilt from the tracker
+each time:
 
 ```json
 {"criteria": [{"id": "C1", "measure": "...", "guardrail": "..."}],
@@ -47,6 +48,8 @@ Kept in the session's scratch folder and rebuilt from the tracker each time:
 
 Both read the plan on stdin, and exit 0 with nothing to report, 1 with
 flags, and 2 on a plan they cannot read, which is fixed first.
+`scripts/graph --mermaid` prints the same plan as the Mermaid source of the
+`waves` diagram, with no flags.
 
 | `scripts/graph` flag | What to do |
 | --- | --- |
@@ -64,10 +67,8 @@ Epic's, a GitHub parent issue's). An update sends all of it. When the adapter
 cannot write to the container, put it in a ticket titled "<project>: plan" in
 the container, and say so.
 
-```
+````markdown
 <the problem and the outcome, in three to five sentences>
-
-Big picture: <diagram link, when it is a whiteboard>
 
 ## North star
 
@@ -79,6 +80,13 @@ By <YYYY-MM-DD>, if <test> is not true, stop or change direction.
 ## Big picture
 
 <the text the diagram is drawn from>
+
+### Diagram: container
+
+```mermaid
+flowchart LR
+  <a block per part, an arrow per flow>
+```
 
 ## Waves
 
@@ -92,7 +100,7 @@ By <YYYY-MM-DD>, if <test> is not true, stop or change direction.
 ## The person's steps
 
 <each setup ticket, each decision, and the human QA pass>
-```
+````
 
 The line under the north star table is the kill line. It is optional, and
 present only when there is one.

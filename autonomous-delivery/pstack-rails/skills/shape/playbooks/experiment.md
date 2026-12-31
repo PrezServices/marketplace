@@ -8,8 +8,12 @@ Use it when the open question is whether someone wants this. Its answer
 comes from what people do, takes days, and usually puts something in front
 of them.
 
-**Target:** about 1 USD. This playbook starts no explorers of its own
-unless the test changes existing code. No review panel.
+**Target:** about 1 USD, the review included. This playbook starts no
+explorers of its own unless the test changes existing code.
+
+| First line | Diagrams | Reviewers | plan.json |
+| --- | --- | --- | --- |
+| `Experiment:` | none allowed | 1 | no |
 
 1. **Name who should want it and what they would do if they did**: an
    action someone can observe, never an opinion. "Three of ten visitors
@@ -21,13 +25,16 @@ unless the test changes existing code. No review panel.
    number> has not happened, stop or change direction." Set it before the
    test runs. When the person will not name one, propose one for them to
    accept or edit.
-4. **Big picture, short.** Three lines and one small diagram: who, what
-   they see, what is measured.
+4. **Big picture, short.** Three lines of text: who, what they see, what is
+   measured.
 5. **The one checkpoint**: what level 0 found, the action, the test, the kill
-   line and the picture. This is the only yes it needs.
-6. On the yes, file one ticket through `create-task`, by
-   `../ticket-rules.md` (one repo, criteria the builder can check, no GitHub
-   Actions checks or crons).
+   line and those three lines. Take `../levels.md`, "Showing a checkpoint":
+   the review, `scripts/session-cost --append` (`--playbook experiment --level
+   Experiment --target 1`), `scripts/checkpoint check`, then the reply. This
+   is the only yes it needs.
+6. Log the answer with `scripts/checkpoint log`. On the yes, file one
+   ticket through `create-task`, by `../ticket-rules.md` (one repo, criteria
+   the builder can check, no GitHub Actions checks or crons).
    - Its acceptance criteria are what the builder can prove before it closes:
      the test is built and people can reach it, and **the measurement works**,
      shown by a test action that is counted once and can be told apart from
@@ -46,6 +53,7 @@ unless the test changes existing code. No review panel.
 8. Hand the build ticket over (`../SKILL.md`, "Handing over"): the `ready`
    status and the ready cue in the same step (such as Todo and
    `ready-for-dev`). The human QA pass ticket never gets that cue.
+9. **Last**, run `scripts/session-cost --append` again, with the same flags.
 
 **Reply:** the action, the test, the kill line, the ticket's key, the human
 QA pass ticket's key, and the date the result will be read.

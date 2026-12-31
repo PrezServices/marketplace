@@ -220,6 +220,7 @@ has a **Waves** section, the ticket joins that plan:
 - After filing, run its step 7 in the same session, so the waves come back
   redrawn, in the description and on the project's diagram, with the new
   ticket in them. Show them.
+- However that run ends, filed or not, finish with its step 8.
 - When `next-wave.md` or `system.md` is what called this skill, that run
   already holds the plan: run none of those steps and start no second run.
 - A yes the person already gave this ticket in a `shape` checkpoint stands:
