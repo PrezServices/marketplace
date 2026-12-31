@@ -89,12 +89,12 @@ ticket before the yes. A missing north star table is not a conflict.
 7. **The description.** A filing helper that ran from this folder's `plan.json`
    has written it, so this step is done. On every other way here (`create-task`
    after filing one ticket, a change's filing, or nothing to write), rebuild
-   the plan from the tracker (step 2; a change writes it to a temporary file),
-   so that the ticket just filed is in it under its tracker key and no short
-   label reaches **Waves**. Then **update the big picture text first**, then
-   redraw the description's `container` diagram from it, then the project
-   description's cut (its `## Waves` section, from `scripts/graph`) and the
-   person's steps. A project with no north star table has only its **Waves**,
+   the plan from the tracker (step 2) to a temporary file, never to the
+   folder's `plan.json`, whose bytes the stamp holds, so that the ticket just
+   filed is in it under its tracker key and no short label reaches **Waves**.
+   Then **update the big picture text first**, then redraw the description's
+   `container` diagram from it, then the project description's cut (its
+   `## Waves` section, from `scripts/graph`) and the person's steps. A project with no north star table has only its **Waves**,
    **Blockers** and **The person's steps** sections updated.
 8. **Last**, on every way out, run `scripts/session-cost --append` with the
    same flags. After a hand-over or a logged `no`, then land the shape's files

@@ -21,6 +21,7 @@ written: the stamp hashes them.
   no logged yes for <checked>                                 the last checkpoints.tsv row of <checked> is not a yes
   origin's <branch> has commits this clone lacks: work on that branch at origin's commit
   no facts.md
+  facts.md ends inside <a code fence|an HTML comment> opened at line <n>     what follows it is not read as written
   no Container line
   Container: new needs a name, as in Container: new "Sync"
   no Cost row line
@@ -154,6 +155,7 @@ class Entry:
 class Facts:
     def __init__(self):
         self.fields, self.sections, self.entries = {}, set(), []
+        self.left_open = None
 
     def entry(self, name):
         return next((entry for entry in self.entries if entry.name == name), None)
@@ -178,7 +180,8 @@ def read_facts(shape):
         elif section:
             facts.sections.add(section)
 
-    for piece in checkpoint.outline([line.rstrip("\r") for line in text.split("\n")]):
+    pieces, facts.left_open = checkpoint.outline_and_open([line.rstrip("\r") for line in text.split("\n")])
+    for piece in pieces:
         if isinstance(piece, checkpoint.Fence):
             if any(line.strip() for line in piece.body):
                 content()
@@ -334,6 +337,9 @@ def facts_findings(shape, facts, plan):
     if facts is None:
         return ["no facts.md"]
     found = []
+    if facts.left_open:
+        what, line = facts.left_open
+        found.append(f"facts.md ends inside {what} opened at line {line}")
     container = facts.fields.get("Container", "")
     if not container:
         found.append("no Container line")

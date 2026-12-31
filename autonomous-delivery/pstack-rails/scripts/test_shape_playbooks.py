@@ -646,6 +646,7 @@ def a_change_keeps_its_facts_to_itself(base):
     problems = holds(step("change.md", 2), "to a temporary file", "its own shape folder", "no `plan.json`",
                      "one for the ticket and one for each sub-task")
     return problems + holds(step("next-wave.md", 7), "rebuild the plan from the tracker",
+                            "to a temporary file, never to the folder's `plan.json`",
                             "no short label reaches **Waves**")
 
 

@@ -573,6 +573,16 @@ def the_other_findings_are_told(base):
     problems += findings(world.run("check"), "ticket E: two entries")
     write(world.root, f"{FOLDER}/facts.md", facts + "\n### container: Extra\n\nFile: none\n")
     problems += findings(world.run("check"), "ticket container: the name is reserved")
+    # An entry after a fence or comment that is never closed is swallowed, so the open one is told.
+    hidden = entry_of(facts, "E").replace("### E: ", "### Q: ").replace("File: full", "File: pass")
+    line = facts.count("\n") + 2
+    for opener, what in (("```", "a code fence"), ("<!-- a note", "an HTML comment")):
+        write(world.root, f"{FOLDER}/facts.md", f"{facts}\n{opener}\n\n{hidden}")
+        problems += findings(world.run("check"), f"facts.md ends inside {what} opened at line {line}")
+    # A closed fence at the end is not open, and neither is one that ends with its list item or quote.
+    for tail in ("```\nx\n```\n", "- ```\n  x\n", "> ```\n> x\n"):
+        write(world.root, f"{FOLDER}/facts.md", f"{facts}\n{tail}")
+        problems += want(world.run("check"), 0, "findings: none\n")
     os.remove(os.path.join(world.root, FOLDER, "facts.md"))
     problems += findings(world.run("check"), "no facts.md")
     write(world.root, f"{FOLDER}/facts.md", facts.split("## Tickets")[0] + "## Tickets\n")
