@@ -21,7 +21,8 @@ Prints one line per model, in name order, then the total:
 USD is rounded down to cents. The total is a floor: a compaction that the harness makes and small side calls have no
 usage record; in a turn that a fallback model answered, a `message` entry with no output or no model is left out, as it
 may be unbilled or another model's; that whole turn, and advisor and compaction entries, take standard prices even when
-fast; and US-only inference (1.1x) and web search fees are not priced.
+fast; usage with no output in a message that ended in a refusal is left out, as it may be unbilled; and US-only
+inference (1.1x) and web search fees are not priced.
 
 Exit: 0 printed; 2 input it cannot read, a model with no price or a bad argument, with nothing on stdout and
 `session-cost: <reason>` on stderr.
@@ -231,6 +232,8 @@ def read_message(message, where):
     usage, model = message["usage"], message.get("model")
     if not (isinstance(usage, dict) and isinstance(model, str) and isinstance(message.get("id"), str)):
         raise Unreadable(f"{where}: an assistant message needs a string id, a string model and a usage object")
+    # A refusal with no output may be unbilled, and no field says whether it was.
+    refused = message.get("stop_reason") == "refusal"
     # `speed` is that of the attempt that opened the stream: it says nothing about advisor or compaction entries, nor,
     # after a fallback, about which `message` entries are that attempt's.
     fast = usage.get("speed") == "fast"
@@ -238,7 +241,8 @@ def read_message(message, where):
     if entries is not None and not isinstance(entries, list):
         raise Unreadable(f"{where}: iterations is not a list")
     if not entries:
-        return [Part(MODEL_DATE.sub("", model), read_tokens(usage, where), fast)]
+        tokens = read_tokens(usage, where)
+        return [] if refused and not tokens[-1] else [Part(MODEL_DATE.sub("", model), tokens, fast)]
     if not all(isinstance(entry, dict) for entry in entries):
         raise Unreadable(f"{where}: an iteration is not an object")
     fell_back = any(entry.get("type") == "fallback_message" for entry in entries)
@@ -251,6 +255,8 @@ def read_message(message, where):
         # After a fallback such an entry may be a declined attempt: with no output it may be unbilled, and no field says
         # whether it was; with no model it cannot take the price of the model that answered.
         if fell_back and kind == "message" and (named is None or not tokens[-1]):
+            continue
+        if refused and not tokens[-1]:
             continue
         parts.append(Part(MODEL_DATE.sub("", model if named is None else named), tokens,
                           fast and kind == "message" and not fell_back))

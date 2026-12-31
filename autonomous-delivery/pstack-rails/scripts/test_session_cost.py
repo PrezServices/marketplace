@@ -62,6 +62,11 @@ def entry(kind="message", model=None, **tokens):
     return {"type": kind, **named, **usage(**tokens)}
 
 
+def ended_in_refusal(row):
+    row["message"]["stop_reason"] = "refusal"
+    return row
+
+
 def compacted(uuid, at=AT, subtype="compact_boundary"):
     return {"type": "system", "subtype": subtype, "uuid": uuid, "timestamp": at}
 
@@ -401,6 +406,30 @@ def fast_fallback():
         total(box.cost(), "2.00")
 
 
+@case("a refusal with no output counts nothing, from the top level or from iterations")
+def refusal_unbilled():
+    for extra in ({}, {"iterations": [entry(w1=200_000)]}):
+        with Box() as box:
+            box.main(ended_in_refusal(said("m", "claude-fable-5-2", w1=200_000, **extra)))
+            printed(box.cost(), "Total: at least $0.00, 0 compactions not counted")
+
+
+@case("a turn that every model declined with no output counts nothing")
+def all_declined():
+    with Box() as box:
+        box.main(ended_in_refusal(said("m", "claude-opus-4-8", w1=200_000, iterations=[
+            entry(model="claude-fable-5-2", w1=200_000), entry("fallback_message", "claude-opus-4-8", w1=200_000)])))
+        printed(box.cost(), "Total: at least $0.00, 0 compactions not counted")
+
+
+@case("a refusal with output is priced in full")
+def refusal_billed():
+    for extra in ({}, {"iterations": [entry(w1=200_000, output=10_000)]}):
+        with Box() as box:
+            box.main(ended_in_refusal(said("m", "claude-fable-5-2", w1=200_000, output=10_000, **extra)))
+            total(box.cost(), "3.60")
+
+
 # AC3
 
 @case("AC3: --since counts only what came strictly after, in UTC when it names no offset")
@@ -544,6 +573,8 @@ UNREADABLE = [
                                   cache_creation={"ephemeral_5m_input_tokens": 3, "ephemeral_1h_input_tokens": 3}))],
      "cache_creation adds up to 6, not the 7"),
     ("a split that is not an object", [said("a", counts=bad_counts(cache_creation=7))], "cache_creation is not"),
+    ("a bad count in a refusal that is left out", [ended_in_refusal(said("a", input=-1))],
+     ".jsonl:1: input_tokens is not a count"),
     ("an absurd count", [said("a", output=10**60)], ".jsonl:1: output_tokens is not a count"),
     ("iterations that are not a list", [said("a", iterations={})], ".jsonl:1: iterations is not a list"),
     ("an iteration that is not an object", [said("a", iterations=[7])], ".jsonl:1: an iteration is not an object"),
