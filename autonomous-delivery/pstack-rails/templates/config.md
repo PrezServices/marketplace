@@ -89,6 +89,16 @@ them short; pstack's playbooks decide the rest.
 
 - <order, or "none">
 
+## Model rules
+
+The lines `pstack-rails:shape` reads from `.claude/rules/pstack-models.md`,
+besides pstack's own roles.
+
+| Line | What runs on it | When it is missing |
+| --- | --- | --- |
+| `shape reviewer` | The one reviewer of a checkpoint | `sonnet high` |
+| `shape filing` | The helper that files the approved tickets | `sonnet high` |
+
 ## Knowledge base
 
 - **Path:** `<folder, e.g. brain/>`, or `none`.

@@ -242,6 +242,12 @@ def inside(fence, line):
 
 def outline(lines):
     """The document as Text lines outside code fences and whole Fence blocks. HTML comments are left out."""
+    return outline_and_open(lines)[0]
+
+
+def outline_and_open(lines):
+    """(outline(lines), (what, its first line's number) of the code fence or HTML comment that the lines end inside,
+    or None). A fence in a list item or a quote ends with it, so it is not one of them."""
     parts, fence, comment = [], None, False
     for number, line in enumerate(lines, 1):
         if fence:
@@ -254,6 +260,8 @@ def outline(lines):
                 continue
             fence = None
         if comment or COMMENT.match(line):
+            if not comment:
+                commented = number
             comment = "-->" not in line
             continue
         opened = opening(line)
@@ -262,7 +270,12 @@ def outline(lines):
             parts.append(Fence(number, opened[1], []))
         else:
             parts.append(Text(number, line))
-    return parts
+    left = None
+    if comment:
+        left = ("an HTML comment", commented)
+    elif fence and not fence.depth and not fence.indent:
+        left = ("a code fence", parts[-1].number)  # an open fence is the last part
+    return parts, left
 
 
 def mermaid_content(body):

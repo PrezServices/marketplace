@@ -27,32 +27,34 @@ explorers of its own unless the test changes existing code.
    accept or edit.
 4. **Big picture, short.** Three lines of text: who, what they see, what is
    measured.
-5. **The one checkpoint**: what level 0 found, the action, the test, the kill
-   line and those three lines. Take `../levels.md`, "Showing a checkpoint":
-   the review, `scripts/session-cost --append` (`--playbook experiment --level
-   Experiment --target 1`), `scripts/checkpoint check`, `scripts/shape-save`,
-   then the reply. This is the only yes it needs.
-6. Log the answer with `scripts/checkpoint log`, then `scripts/shape-save`. On
-   the yes, file one ticket through `create-task`, by `../ticket-rules.md`
-   (one repo, criteria the builder can check, no GitHub Actions checks or
-   crons).
+5. **Write the facts** of two tickets (`../filing.md`). The build ticket is
+   `File: full`, by `../ticket-rules.md` (one repo, criteria the builder can
+   check, no GitHub Actions checks or crons).
    - Its acceptance criteria are what the builder can prove before it closes:
      the test is built and people can reach it, and **the measurement works**,
      shown by a test action that is counted once and can be told apart from
      real ones.
    - The kill line is not one of them: the ticket would stay open until the
      date. Its Non-goals name the human QA pass ticket that holds it.
-   - What the test puts in front of people is its Functional requirements.
-     Anything that reaches a customer, a real payment or a public page
-     follows the standing orders for that.
-7. **Put the kill line in the project's human QA pass ticket**, the one
-   with the config's `Human QA label` (such as `ready-for-andres`), found or
-   created by `create-task`'s rules for it. The check gives the date, where
-   to read the number, the line it is read against, and what each result
-   means: a pass is brought back to `shape` with the evidence, as a `system`
-   or a `change`, and a fail stops the idea, with what would reopen it.
-8. Hand the build ticket over (`../SKILL.md`, "Handing over"): the `ready`
-   status and the ready cue in the same step (such as Todo and
+   - Its Known facts hold what the test puts in front of people, which becomes
+     its Functional requirements. Anything that reaches a customer, a real
+     payment or a public page follows the standing orders for that.
+
+   The other is the project's human QA pass ticket, `File: pass`, with `Key:`
+   when it exists and the config's `Human QA label` (such as
+   `ready-for-andres`). Its acceptance criteria are the check of the kill line:
+   the date, where to read the number, the line it is read against, and what
+   each result means. A pass is brought back to `shape` with the evidence, as a
+   `system` or a `change`, and a fail stops the idea, with what would reopen it.
+6. **The one checkpoint**: what level 0 found, the action, the test, the kill
+   line and those three lines. Take `../levels.md`, "Showing a checkpoint":
+   the review, `scripts/session-cost --append` (`--playbook experiment --level
+   Experiment --target 1`), `scripts/checkpoint check`, `scripts/shape-save`,
+   then the reply. This is the only yes it needs.
+7. Log the answer with `scripts/checkpoint log`, then `scripts/shape-save`. On
+   the yes, file both from the folder (`../filing.md`, "Filing the tickets").
+8. The helper hands the build ticket over (`../SKILL.md`, "Handing over"): the
+   `ready` status and the ready cue in the same step (such as Todo and
    `ready-for-dev`). The human QA pass ticket never gets that cue.
 9. **Last**, run `scripts/session-cost --append` again, with the same flags,
    then land the shape's files (`../SKILL.md`, "Landing the shape").

@@ -1,0 +1,39 @@
+#!/bin/sh
+# Checks formal/ShapeFiling.tla with TLC: the real model holds every rule, and each broken variant breaks the rule it
+# names. Needs Java and tla2tools.jar v1.8.0, at TLA2TOOLS_JAR or ~/.cache/tla2tools/v1.8.0/
+# (https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar).
+set -eu
+cd "$(dirname "$0")"
+
+jar="${TLA2TOOLS_JAR:-$HOME/.cache/tla2tools/v1.8.0/tla2tools.jar}"
+[ -f "$jar" ] || { echo "no tla2tools.jar at $jar" >&2; exit 1; }
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+# tlc <name> <NoLookup> <NoPushMark> <CurrentTitleOnly>
+tlc() {
+  printf 'SPECIFICATION Spec\nCONSTANTS\n  Tickets = {t1, t2, t3}\n  MaxRuns = 3\n  NoLookup = %s\n  NoPushMark = %s\n  CurrentTitleOnly = %s\n' \
+    "$2" "$3" "$4" > "$work/$1.cfg"
+  printf 'INVARIANTS TypeOK OncePerTicket KeysAreReal DoneMeansAll\n' >> "$work/$1.cfg"
+  java -Xmx1g -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers 2 -deadlock -noGenerateSpecTE \
+    -metadir "$work/$1" -config "$work/$1.cfg" ShapeFiling.tla 2>&1
+}
+
+out="$(tlc real FALSE FALSE FALSE)" || { printf '%s\n' "$out" >&2; exit 1; }
+printf '%s\n' "$out" | grep 'distinct states found' | tail -1
+echo "real: every rule holds"
+
+# broken <name> <rule> <NoLookup> <NoPushMark> <CurrentTitleOnly>
+broken() {
+  if out="$(tlc "$1" "$3" "$4" "$5")"; then
+    echo "$1: passed, expected $2 to fail" >&2
+    exit 1
+  fi
+  printf '%s\n' "$out" | grep -q "Invariant $2 is violated" || { printf '%s\n' "$out" >&2; exit 1; }
+  echo "$1: $2 fails, as it must"
+}
+
+broken no-lookup OncePerTicket TRUE FALSE FALSE
+broken no-push-mark OncePerTicket FALSE TRUE FALSE
+broken current-title-only OncePerTicket FALSE FALSE TRUE
