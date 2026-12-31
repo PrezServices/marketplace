@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""Usage: shape-link <idea> [<owner/repo>...]
+Prints the link that opens a cloud session on claude.ai with a shape of <idea> ready to send:
+
+  https://claude.ai/code?prompt=<...>&repositories=<...>&environment=<...>
+
+The repos are, without repeats: the workspace's own, from the origin of the repo that holds its .pstack-rails; the
+`Shape repos` of .pstack-rails/config.md; and the arguments. The link names at least two, because a session with one
+repo reads that repo's .claude/settings.json. `environment` is the config's `Shape environment`, and is left out
+when there is none.
+
+Exit: 0 printed; 1 it cannot name two repos; 2 input it cannot read or a bad argument. On 1 and 2 nothing is on
+stdout and `shape-link: <reason>` is on stderr.
+"""
+import argparse
+import os
+import re
+import subprocess
+import sys
+from urllib.parse import quote, urlsplit
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hooks"))
+from _decisions import clean
+
+LINK = "https://claude.ai/code?"
+REPO = re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+")
+# `[user@]host:path`, which git reads as ssh when no `/` comes before the colon.
+SCP = re.compile(r"[^/:]+:(?!//)(.*)", re.DOTALL)
+GIT_REPO_VARIABLES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY")
+
+
+class Unreadable(Exception):
+    pass
+
+
+class Refused(Exception):
+    pass
+
+
+class Parser(argparse.ArgumentParser):
+    def __init__(self, **options):
+        super().__init__(add_help=False, allow_abbrev=False, **options)
+
+    def error(self, message):
+        raise Unreadable(f"bad arguments: {message}")
+
+
+def parse_args(argv):
+    parser = Parser(prog="shape-link")
+    parser.add_argument("idea")
+    parser.add_argument("repos", nargs="*")
+    args = parser.parse_args(argv)
+    args.idea = args.idea.strip()
+    if not args.idea:
+        raise Unreadable("bad arguments: the idea is blank")
+    return args
+
+
+def workspace():
+    """(the folder that holds .pstack-rails/config.md here or above, the root of the repo that really holds it)."""
+    folder = os.getcwd()
+    while not os.path.isfile(os.path.join(folder, ".pstack-rails", "config.md")):
+        parent = os.path.dirname(folder)
+        if parent == folder:
+            raise Unreadable("no .pstack-rails/config.md here or above")
+        folder = parent
+    # In the cloud .pstack-rails beside the clones is a link into the workspace's clone.
+    return folder, os.path.dirname(os.path.realpath(os.path.join(folder, ".pstack-rails")))
+
+
+def config_value(text, name):
+    """The value of the line `- **<name>:** <value>`, or None when it is missing, blank, `none` or a placeholder."""
+    found = re.search(rf"^[ \t]*[-*][ \t]+\*\*{name}:\*\*(.*)$", text, re.MULTILINE)
+    value = found[1].strip() if found else ""
+    if value.count("`") == 2:
+        value = unquoted(value)
+    return None if not value or value.lower() == "none" or value.startswith("<") else value
+
+
+def unquoted(value):
+    return value[1:-1].strip() if len(value) > 1 and value[0] == value[-1] == "`" else value
+
+
+def repo_of(url):
+    """`owner/repo` of a remote's URL, or None."""
+    if "://" in url:
+        try:
+            parts = urlsplit(url)
+        except ValueError:
+            return None
+        path = parts.path if parts.netloc else ""
+    else:
+        found = SCP.fullmatch(url)
+        path = found[1] if found else ""
+    names = path.rstrip("/").removesuffix(".git").strip("/").split("/")
+    repo = "/".join(names[-2:])
+    return repo if len(names) > 1 and REPO.fullmatch(repo) else None
+
+
+def own_repo(root):
+    env = {key: value for key, value in os.environ.items() if key not in GIT_REPO_VARIABLES}
+    done = subprocess.run(["git", "-C", root, "remote", "get-url", "origin"], capture_output=True, text=True,
+                          errors="replace", env=env)
+    # The URL can hold a credential, so it is never printed.
+    repo = None if done.returncode else repo_of(done.stdout.strip())
+    if not repo:
+        raise Refused(f"the link cannot name the workspace's repo: no owner/repo in the origin of {root}")
+    return repo
+
+
+def named(repos):
+    """Each of `repos` once, whatever its case, in order."""
+    found = {}
+    for repo in repos:
+        if not REPO.fullmatch(repo):
+            raise Unreadable(f'not an owner/repo: "{repo}"')
+        found.setdefault(repo.lower(), repo)
+    return list(found.values())
+
+
+def encoded(value):
+    return quote(os.fsencode(value), safe="")
+
+
+def link(args):
+    folder, root = workspace()
+    path = os.path.join(folder, ".pstack-rails", "config.md")
+    try:
+        with open(path, encoding="utf-8-sig") as handle:
+            config = handle.read()
+    except UnicodeDecodeError:
+        raise Unreadable(f"{path} is not UTF-8")
+    listed = [unquoted(item.strip()) for item in (config_value(config, "Shape repos") or "").split(",")]
+    repos = named([own_repo(root), *filter(None, listed), *args.repos])
+    if len(repos) < 2:
+        raise Refused(f"the link would name only {repos[0]}: name a repo the idea touches, as owner/repo")
+    query = [("prompt", f"/pstack-rails:shape {args.idea}"), ("repositories", ",".join(repos))]
+    environment = config_value(config, "Shape environment")
+    if environment:
+        query.append(("environment", environment))
+    return LINK + "&".join(f"{name}={encoded(value)}" for name, value in query)
+
+
+def main(argv):
+    try:
+        url = link(parse_args(argv))
+    except Refused as problem:
+        print(f"shape-link: {clean(problem)}", file=sys.stderr)
+        return 1
+    except (Unreadable, OSError) as problem:
+        print(f"shape-link: {clean(problem)}", file=sys.stderr)
+        return 2
+    print(url)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

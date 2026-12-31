@@ -1,0 +1,398 @@
+#!/usr/bin/env python3
+"""Usage: shape-save <folder>
+<folder> is a shape folder, <root>/.pstack-rails/shapes/<slug>/. Puts the shape on origin, on the current branch:
+
+  1. commits <folder>, .pstack-rails/checkpoints.tsv and .pstack-rails/costs.tsv, and nothing else. A log that
+     lacks rows HEAD's has, as one copied from another branch does, gets them back first
+  2. when origin's branch holds only what HEAD already has or has had, as after the branch was made again from
+     main, records it as merged
+  3. stops at `nothing to save` when origin's main already has the folder and the rows
+  4. when main changed the folder or a log, merges it. The folder stays this branch's when this branch has already
+     had main's, and each log is written as main's version plus this branch's own rows
+  5. runs <root>/scripts/check, when the workspace has one, and keeps the commit when it fails
+  6. pushes the branch, with the hooks on and never forced
+
+It refuses main, or the branch origin/HEAD names; an origin branch that holds what this clone never had; and a .md
+or .json file of <folder> that git ignores. It prints `saved <slug> on <branch> at <sha>` or
+`nothing to save on <branch>`.
+
+Exit: 0 saved, or nothing to save; 1 refused, for a reason the session fixes; 2 a bad argument or something it
+cannot read. On 1 and 2 `shape-save: <reason>` is on stderr.
+"""
+import argparse
+import os
+import re
+import subprocess
+import sys
+from collections import Counter
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+
+sys.dont_write_bytecode = True  # loading the two scripts leaves no __pycache__
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def load(name):
+    loader = SourceFileLoader("pstack_rails_" + name.replace("-", "_"), os.path.join(HERE, name))
+    script = module_from_spec(spec_from_loader(loader.name, loader))
+    loader.exec_module(script)
+    return script
+
+
+checkpoint, session_cost = load("checkpoint"), load("session-cost")
+
+# {log: (its header, the column that names a row, or None when every row stays)}
+LOGS = {
+    ".pstack-rails/checkpoints.tsv": (checkpoint.LOG_HEADER, None),
+    ".pstack-rails/costs.tsv": (session_cost.LEDGER_HEADER, 1),
+}
+GIT_REPO_VARIABLES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY")
+USERINFO = re.compile(r"://[^/\s]*@")
+
+
+class Unreadable(Exception):
+    pass
+
+
+class Refused(Exception):
+    pass
+
+
+class Parser(argparse.ArgumentParser):
+    def __init__(self, **options):
+        super().__init__(add_help=False, allow_abbrev=False, **options)
+
+    def error(self, message):
+        raise Unreadable(f"bad arguments: {message}")
+
+
+def said(done):
+    return (done.stderr + done.stdout).decode(errors="replace").strip()
+
+
+def literal(path):
+    return f":(literal){path}"
+
+
+def folder_of(slug):
+    return f".pstack-rails/shapes/{slug}"
+
+
+class Git:
+    def __init__(self, root):
+        env = {key: value for key, value in os.environ.items() if key not in GIT_REPO_VARIABLES}
+        self.env = {**env, "GIT_TERMINAL_PROMPT": "0"}
+        self.root = root
+
+    def run(self, *args):
+        return subprocess.run(["git", "-C", self.root, *args], env=self.env, stdin=subprocess.DEVNULL,
+                              capture_output=True)
+
+    def out(self, *args):
+        """What `git <args>` prints, stripped. Refuses with git's reason when it fails."""
+        done = self.run(*args)
+        if done.returncode:
+            raise Refused(f"git {args[0]} failed: {said(done)}")
+        return done.stdout.decode(errors="surrogateescape").strip()
+
+    def has(self, ref):
+        return self.run("rev-parse", "-q", "--verify", ref).returncode == 0
+
+    def blob(self, rev, path):
+        """The bytes of `path`, from the root, at `rev`, or None when it is not there."""
+        if not self.out("ls-tree", rev, "--", path):
+            return None
+        done = self.run("cat-file", "blob", f"{rev}:./{path}")
+        if done.returncode:
+            raise Refused(f"cannot read {path} at {rev}: {said(done)}")
+        return done.stdout
+
+
+def rows(log):
+    """The rows under the header, without their newlines."""
+    return [line for line in (log or b"").split(b"\n")[1:] if line]
+
+
+def added(old, new):
+    """The rows of `new` that `old` does not have, counting repeats, in order."""
+    left, found = Counter(old), []
+    for row in new:
+        if left[row]:
+            left[row] -= 1
+        else:
+            found.append(row)
+    return found
+
+
+def row_name(row, key):
+    return row.rstrip(b"\r").split(b"\t")[key:key + 1] or row
+
+
+def lacked(have, of, key=None):
+    """The rows of `of` that `have` lacks, counting repeats. With `key`, the column that names a row, the rows whose
+    name no row of `have` has."""
+    if key is None:
+        return added(have, of)
+    names = [row_name(row, key) for row in have]
+    return [row for row in of if row_name(row, key) not in names]
+
+
+def merge_log(fork, base, ours, key=None):
+    """`base`'s log with the rows `ours` added since `fork`, their merge base. Each of base's rows keeps its bytes and
+    place. With `key`, the column that names a row, such a row replaces base's row of that name. Without it, a row that
+    base gained since `fork` too is not added twice."""
+    header = (base or ours or b"").split(b"\n")[0]
+    merged, own = rows(base), added(rows(fork), rows(ours))
+    if key is None:
+        merged += added(added(rows(fork), rows(base)), own)
+    else:
+        for row in own:
+            index = next((at for at, old in enumerate(merged) if row_name(old, key) == row_name(row, key)), len(merged))
+            merged[index:index + 1] = [row]
+    return b"".join(line + b"\n" for line in (header, *merged))
+
+
+def check_header(log, header, where):
+    if log and log.split(b"\n")[0].rstrip(b"\r") != header.encode():
+        raise Unreadable(f"{where} has another header")
+
+
+def current_branch(git, slug):
+    """(the current branch, the branch that shapes land on)."""
+    if git.run("rev-parse", "--is-inside-work-tree").stdout.strip() != b"true":
+        raise Unreadable(f"{git.root} is not in a git work tree")
+    named = git.run("symbolic-ref", "-q", "refs/remotes/origin/HEAD")
+    base = named.stdout.decode(errors="surrogateescape").strip().removeprefix("refs/remotes/origin/") or "main"
+    make = f"make a branch shape/{slug} from origin/{base}, just fetched"
+    head = git.run("symbolic-ref", "-q", "HEAD")
+    if head.returncode:
+        raise Refused(f"HEAD is detached: {make}")
+    branch = head.stdout.decode(errors="surrogateescape").strip().removeprefix("refs/heads/")
+    if branch in (base, "main"):
+        raise Refused(f"it does not save on {branch}: {make}")
+    if git.has("MERGE_HEAD"):
+        raise Refused("a merge is in progress: finish it, or run `git merge --abort`, and run again")
+    return branch, base
+
+
+def fetch(git, branch):
+    git.out("fetch", "-q", "--no-tags", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}")
+
+
+def origin_tip(git, branch):
+    """The commit of origin's `branch`, fetched, or None when origin has no such branch."""
+    ref = f"refs/heads/{branch}"
+    if not any(line.split("\t")[1:] == [ref] for line in git.out("ls-remote", "origin", ref).splitlines()):
+        return None
+    fetch(git, branch)
+    return git.out("rev-parse", f"refs/remotes/origin/{branch}")
+
+
+def tree(git, rev, path):
+    """The id of what `rev` holds at `path`, from the root, or None when it is not there."""
+    return git.run("rev-parse", "-q", "--verify", f"{rev}:./{path}").stdout.strip() or None
+
+
+def had_folder(git, rev, folder):
+    """Whether HEAD holds or has held the shape folder as `rev` does, so that HEAD's is as new or newer. A folder that
+    is not there at `rev` counts."""
+    wanted = tree(git, rev, folder)
+    if wanted is None:
+        return True
+    changes = git.out("rev-list", "--full-history", "HEAD", "--", literal(folder)).split()
+    return any(tree(git, at, folder) == wanted for at in ["HEAD", *changes])
+
+
+def held_rows(git, path):
+    """Every row that the log at `path` holds or has held in HEAD."""
+    changes = git.out("rev-list", "--full-history", "HEAD", "--", literal(path)).split()
+    return {row for at in ["HEAD", *changes] for row in rows(git.blob(at, path))}
+
+
+def fork_point(git, rev, branch):
+    """The merge base of HEAD and `rev`, a commit of origin's `branch`."""
+    found = git.run("merge-base", rev, "HEAD")
+    if found.returncode:
+        raise Refused(f"no merge base with origin/{branch}: fetch more history (git fetch --unshallow origin) and run "
+                      "again")
+    return found.stdout.decode().strip()
+
+
+def nothing_new(git, slug, branch, tip):
+    """Whether origin's `branch`, at `tip`, holds nothing this clone lacks: since their merge base it changed only the
+    shape's files, HEAD has had its folder, and HEAD has had each row it added."""
+    fork = fork_point(git, tip, branch)
+    folder, prefix = folder_of(slug), git.out("rev-parse", "--show-prefix")
+    changed = git.out("diff", "--no-relative", "--no-renames", "--name-only", "-z", fork, tip).split("\0")
+    logs = {prefix + path for path in LOGS}
+    if any(path and path not in logs and not path.startswith(f"{prefix}{folder}/") for path in changed):
+        return False
+    return had_folder(git, tip, folder) and all(
+        set(added(rows(git.blob(fork, path)), rows(git.blob(tip, path)))) <= held_rows(git, path) for path in LOGS)
+
+
+def refuse_ignored(git, slug):
+    listed = git.out("ls-files", "-o", "-i", "--exclude-standard", "-z", "--", literal(folder_of(slug))).split("\0")
+    ignored = [path for path in listed if path.endswith((".md", ".json"))]
+    if ignored:
+        raise Refused(f"git ignores {', '.join(ignored)}, so a save would leave it out: stop ignoring it and run again")
+
+
+def restore_rows(git):
+    """A log of the work tree that lacks rows of HEAD's was copied from another branch: write it as HEAD's rows plus its
+    own. Of a session that both have, HEAD's row stays, unless it is this session's."""
+    session = os.environ.get("CLAUDE_CODE_SESSION_ID", "").encode()
+    for path, (_, key) in LOGS.items():
+        full = os.path.join(git.root, path)
+        head, work = git.blob("HEAD", path), checkpoint.read(full)
+        if not lacked(rows(work), rows(head), key):
+            continue
+        own = added(rows(head), rows(work))
+        if key is not None:
+            own = [row for row in own if row_name(row, key) == [session] or lacked(rows(head), [row], key)]
+        with open(full, "wb") as handle:
+            handle.write(merge_log(head, head, b"\n".join([head.split(b"\n")[0], *own]), key))
+        print(f"shape-save: {path} lacked rows that HEAD has: put them back", file=sys.stderr)
+
+
+def commit(git, slug):
+    """Commit what changed in the shape folder and the two logs. Everything else stays as it was."""
+    paths = [folder_of(slug), *LOGS]
+    present = [literal(path) for path in paths
+               if os.path.lexists(os.path.join(git.root, path)) or git.out("ls-files", "--", literal(path))]
+    git.out("add", "-A", "--", *present)
+    changed = [literal(path) for path in paths
+               if git.run("diff", "--cached", "--quiet", "HEAD", "--", literal(path)).returncode]
+    if changed:
+        git.out("commit", "-q", "--only", "-m", f"shape: save {slug}", "--", *changed)
+
+
+def record_merge(git, branch, tip):
+    """Make `tip` a parent and keep HEAD's files, so that the push needs no force."""
+    merged = git.run("merge", "-q", "--no-ff", "-s", "ours", "-m", f"shape: merge origin/{branch} into {branch}", tip)
+    if merged.returncode:
+        raise Refused(f"cannot merge origin/{branch}: {said(merged)}")
+
+
+def ahead(git, base):
+    return git.out("rev-list", "--count", f"refs/remotes/origin/{base}..HEAD") != "0"
+
+
+def merged_log(git, fork, base, path):
+    """The log as a merge of origin's `base` into HEAD writes it, or None when neither side has it."""
+    ours, onto = git.blob("HEAD", path), git.blob(f"refs/remotes/origin/{base}", path)
+    if ours is None and onto is None:
+        return None
+    header, key = LOGS[path]
+    check_header(onto, header, f"origin/{base}'s {path}")
+    return merge_log(git.blob(fork, path), onto, ours, key)
+
+
+def landed(git, slug, fork, base):
+    """Whether origin's `base` already has all of this shape that a merge of it would keep."""
+    theirs, folder = f"refs/remotes/origin/{base}", folder_of(slug)
+    return (tree(git, "HEAD", folder) == tree(git, theirs, folder)
+            and all(merged_log(git, fork, base, path) == git.blob(theirs, path) for path in LOGS))
+
+
+def merge_base_branch(git, branch, base, slug, fork):
+    """When origin's `base` changed the shape folder or a log since `fork`, merge it. The folder stays this branch's
+    when HEAD has had base's, and each log is written as merge_log does."""
+    theirs, folder = f"refs/remotes/origin/{base}", folder_of(slug)
+    if tree(git, fork, folder) == tree(git, theirs, folder) and all(
+            git.blob(fork, path) == git.blob(theirs, path) for path in LOGS):
+        return
+    keep_folder = had_folder(git, theirs, folder)
+    merged = git.run("merge", "--no-ff", "--no-commit", theirs)
+    if not git.has("MERGE_HEAD"):
+        raise Refused(f"cannot merge origin/{base}: {said(merged)}")
+    try:
+        if keep_folder:
+            # Removed first: a restore alone stops at a file that HEAD deleted and base changed.
+            git.out("rm", "-r", "-f", "-q", "--ignore-unmatch", "--", literal(folder))
+            if tree(git, "HEAD", folder):
+                git.out("restore", "--source=HEAD", "--staged", "--worktree", "--", literal(folder))
+        prefix = git.out("rev-parse", "--show-prefix")
+        conflicts = git.out("diff", "--no-relative", "--name-only", "-z", "--diff-filter=U").split("\0")
+        others = [path for path in conflicts if path and path not in {prefix + log for log in LOGS}]
+        if others:
+            raise Refused(f"merging origin/{base} conflicts in {', '.join(others)}: {base} changed them in a way this "
+                          f"branch never had. Finish `git merge origin/{base}` by hand and run again")
+        for path in LOGS:
+            content = merged_log(git, fork, base, path)
+            if content is None:
+                continue
+            with open(os.path.join(git.root, path), "wb") as handle:
+                handle.write(content)
+            git.out("add", "--", literal(path))
+        git.out("commit", "-q", "-m", f"shape: merge origin/{base} into {branch}")
+    except BaseException:
+        git.run("merge", "--abort")
+        raise
+
+
+def run_check(git):
+    path = os.path.join(git.root, "scripts", "check")
+    if not os.path.lexists(path):
+        return
+    kept = "the commit is kept and nothing is pushed"
+    try:
+        done = subprocess.run([path], cwd=git.root, env=git.env, stdin=subprocess.DEVNULL, stdout=sys.stderr)
+    except OSError as error:
+        raise Refused(f"cannot run {path}: {error.strerror}; {kept}")
+    if done.returncode:
+        raise Refused(f"{path} exited {done.returncode}; {kept}")
+
+
+def save(folder):
+    """The line to print."""
+    shape = checkpoint.shape_folder(folder)
+    git = Git(shape.root)
+    branch, base = current_branch(git, shape.slug)
+    fetch(git, base)
+    tip = origin_tip(git, branch)
+    # Decided before the commit, so that a refusal leaves no commit behind.
+    behind = tip is not None and git.run("merge-base", "--is-ancestor", tip, "HEAD").returncode != 0
+    if behind and not nothing_new(git, shape.slug, branch, tip):
+        raise Refused(f"origin's {branch} has commits this clone lacks: merge origin/{branch} and run again")
+    for path, (header, _) in LOGS.items():
+        check_header(checkpoint.read(os.path.join(git.root, path)), header, path)
+    refuse_ignored(git, shape.slug)
+    restore_rows(git)
+    commit(git, shape.slug)
+    if behind:
+        record_merge(git, branch, tip)
+    nothing = f"nothing to save on {branch}"
+    if not ahead(git, base):
+        return nothing
+    fork = fork_point(git, f"refs/remotes/origin/{base}", base)
+    if landed(git, shape.slug, fork, base):
+        return nothing
+    merge_base_branch(git, branch, base, shape.slug, fork)
+    if git.out("rev-parse", "HEAD") == tip:
+        return nothing
+    run_check(git)
+    pushed = git.run("push", "-u", "origin", f"HEAD:refs/heads/{branch}")
+    if pushed.returncode:
+        raise Refused(f"cannot push {branch}: {said(pushed)}")
+    return f"saved {shape.slug} on {branch} at {git.out('rev-parse', '--short', 'HEAD')}"
+
+
+def main(argv):
+    sys.stdout.reconfigure(errors="backslashreplace")
+    try:
+        parser = Parser(prog="shape-save")
+        parser.add_argument("folder")
+        line = save(parser.parse_args(argv).folder)
+    except Refused as problem:
+        print(f"shape-save: {USERINFO.sub('://', str(problem))}", file=sys.stderr)
+        return 1
+    except (Unreadable, checkpoint.Unreadable, OSError) as problem:
+        print(f"shape-save: {USERINFO.sub('://', str(problem))}", file=sys.stderr)
+        return 2
+    print(line)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

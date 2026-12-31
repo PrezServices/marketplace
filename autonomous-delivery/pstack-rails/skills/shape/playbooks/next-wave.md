@@ -41,7 +41,8 @@ ticket before the yes. A missing north star table is not a conflict.
    longer routine.
 2. **Rebuild the open plan from the tracker**: every open ticket and stub of
    the project, and its blockers with their artifacts, as `../plan.md`
-   shows, in `plan.json` in the project's shape folder. Run `scripts/graph`
+   shows, in `plan.json` in the project's shape folder, on the shape's own
+   branch first (`../levels.md`, "Showing a checkpoint"). Run `scripts/graph`
    and `scripts/shape-check`.
 3. **Find the stubs whose turn has come**: those whose blockers are all
    done. Reassess each one against the code that exists now, and give it one
@@ -69,20 +70,22 @@ ticket before the yes. A missing north star table is not a conflict.
    person accepts adds a yes. Take `../levels.md`, "Showing a checkpoint":
    the review, `scripts/session-cost --append` (`--playbook next-wave --level
    "Next wave"`, `--target` 2 plus 2 per ticket to complete),
-   `scripts/checkpoint check`, then the reply. When no ticket's turn has come
-   and nothing changes, there is no checkpoint: go to step 7.
-6. Log the answer with `scripts/checkpoint log`. On the yes, apply the
-   verdicts in the tracker, complete each ticket of the wave through
-   `create-task`, and hand each one over (`../SKILL.md`, "Handing over"): the
-   `ready` status and the ready cue in the same step (such as Todo and
-   `ready-for-dev`). A person's `setup` ticket is not handed over.
+   `scripts/checkpoint check`, `scripts/shape-save`, then the reply. When no
+   ticket's turn has come and nothing changes, there is no checkpoint: go to
+   step 7.
+6. Log the answer with `scripts/checkpoint log`, then `scripts/shape-save`. On
+   the yes, apply the verdicts in the tracker, complete each ticket of the
+   wave through `create-task`, and hand each one over (`../SKILL.md`, "Handing
+   over"): the `ready` status and the ready cue in the same step (such as Todo
+   and `ready-for-dev`). A person's `setup` ticket is not handed over.
 7. **Update the big picture text first**, then redraw the description's
    `container` diagram from it, then the project description's cut (its
    `## Waves` section, from `scripts/graph`) and the person's steps. A project
    with no north star table has only its **Waves**, **Blockers** and **The
    person's steps** sections updated.
 8. **Last**, on every way out, run `scripts/session-cost --append` with the
-   same flags.
+   same flags. After a hand-over or a logged `no`, then land the shape's files
+   (`../SKILL.md`, "Landing the shape").
 
 Done when the open blockers in the tracker, each open ticket's
 `**Blocked by**` list, the project description and the diagram say the same

@@ -30,11 +30,12 @@ explorers of its own unless the test changes existing code.
 5. **The one checkpoint**: what level 0 found, the action, the test, the kill
    line and those three lines. Take `../levels.md`, "Showing a checkpoint":
    the review, `scripts/session-cost --append` (`--playbook experiment --level
-   Experiment --target 1`), `scripts/checkpoint check`, then the reply. This
-   is the only yes it needs.
-6. Log the answer with `scripts/checkpoint log`. On the yes, file one
-   ticket through `create-task`, by `../ticket-rules.md` (one repo, criteria
-   the builder can check, no GitHub Actions checks or crons).
+   Experiment --target 1`), `scripts/checkpoint check`, `scripts/shape-save`,
+   then the reply. This is the only yes it needs.
+6. Log the answer with `scripts/checkpoint log`, then `scripts/shape-save`. On
+   the yes, file one ticket through `create-task`, by `../ticket-rules.md`
+   (one repo, criteria the builder can check, no GitHub Actions checks or
+   crons).
    - Its acceptance criteria are what the builder can prove before it closes:
      the test is built and people can reach it, and **the measurement works**,
      shown by a test action that is counted once and can be told apart from
@@ -53,7 +54,8 @@ explorers of its own unless the test changes existing code.
 8. Hand the build ticket over (`../SKILL.md`, "Handing over"): the `ready`
    status and the ready cue in the same step (such as Todo and
    `ready-for-dev`). The human QA pass ticket never gets that cue.
-9. **Last**, run `scripts/session-cost --append` again, with the same flags.
+9. **Last**, run `scripts/session-cost --append` again, with the same flags,
+   then land the shape's files (`../SKILL.md`, "Landing the shape").
 
 **Reply:** the action, the test, the kill line, the ticket's key, the human
 QA pass ticket's key, and the date the result will be read.

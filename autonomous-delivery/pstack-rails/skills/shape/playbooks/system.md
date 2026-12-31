@@ -26,9 +26,9 @@ ticket, and about 3 USD for a design review, reviews included.
 Every level ends in one, by `../levels.md`, "Showing a checkpoint": the
 review by this table's reviewers, `scripts/session-cost --append` (`--playbook
 system`, the level as `--level`, such as `"Level 2"`), `scripts/checkpoint
-check`, the reply, and `scripts/checkpoint log` on the answer. `--target` is 5
-through level 2, plus 2 for each build-ready ticket at level 3 and 3 for a
-design review.
+check`, `scripts/shape-save`, the reply, and `scripts/checkpoint log`, then
+`scripts/shape-save`, on the answer. `--target` is 5 through level 2, plus 2
+for each build-ready ticket at level 3 and 3 for a design review.
 
 The `context` diagram of level 0 shows the project as one block, who uses it
 and what it talks to.
@@ -74,12 +74,13 @@ and what it talks to.
    item that advances no criterion is dropped or raised as a question.
 4. **List the person's steps**: each `setup` ticket, each decision, and the
    one human QA pass, by `create-task`'s rules.
-5. Write `plan.json` in the shape folder, as `../plan.md` shows, and run
+5. Write `plan.json` in the shape folder, as `../plan.md` shows, on the
+   shape's own branch first (`../levels.md`, "Showing a checkpoint"). Run
    `scripts/graph` and `scripts/shape-check` on it. A flag for a missing
-   artifact, a late setup or a blocking docs ticket is fixed.
-   `chain`, `narrow` and `fan-out` are reported and not re-cut: the slice is
-   allowed to be a chain. Parallel work is taken where it is free and is
-   never a reason to cut differently.
+   artifact, a late setup or a blocking docs ticket is fixed. `chain`,
+   `narrow` and `fan-out` are reported and not re-cut: the slice is allowed
+   to be a chain. Parallel work is taken where it is free and is never a
+   reason to cut differently.
 6. **The review of the cut** is this checkpoint's review: two reviewers
    (`../levels.md`, "The review").
 7. Checkpoint `Level 2:`: the level 1 `container` diagram with the slice
@@ -150,7 +151,8 @@ levels 2 and 3 say.
 ## Last
 
 Before the reply that ends the run, at whatever level it stops, run
-`scripts/session-cost --append` once more.
+`scripts/session-cost --append` once more. After a hand-over or a logged `no`,
+then land the shape's files (`../SKILL.md`, "Landing the shape").
 
 **Reply:** the level reached, the links, what waits on the person, and what
 was spent against the target.

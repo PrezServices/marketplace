@@ -27,12 +27,12 @@ explorers of its own.
 4. **The one checkpoint**: what level 0 found, the decision, the method, the
    bar, and what the spike will not answer. Take `../levels.md`, "Showing a
    checkpoint": the review, `scripts/session-cost --append` (`--playbook
-   question --level Question --target 1`), `scripts/checkpoint check`, then
-   the reply. This is the only yes it needs.
-5. Log the answer with `scripts/checkpoint log`. On the yes, file one
-   ticket through `create-task`, with `kind` `spike`, by `../ticket-rules.md`
-   (one repo, criteria the builder can check, no GitHub Actions checks or
-   crons).
+   question --level Question --target 1`), `scripts/checkpoint check`,
+   `scripts/shape-save`, then the reply. This is the only yes it needs.
+5. Log the answer with `scripts/checkpoint log`, then `scripts/shape-save`. On
+   the yes, file one ticket through `create-task`, with `kind` `spike`, by
+   `../ticket-rules.md` (one repo, criteria the builder can check, no GitHub
+   Actions checks or crons).
    - Goals are what will be known, never what will be built.
    - Acceptance criteria are the measurements and the written verdict.
    - Tech decisions say the code lives only on the ticket's branch and
@@ -48,7 +48,8 @@ explorers of its own.
    and the playbook that follows copies that list into the ticket it
    concerns.
 7. **Last**, on every way out, run `scripts/session-cost --append` with the
-   same flags.
+   same flags. After a hand-over or a logged `no`, then land the shape's files
+   (`../SKILL.md`, "Landing the shape").
 
 **Reply:** the decision, the bar, the ticket's key, and what follows each
 verdict.
