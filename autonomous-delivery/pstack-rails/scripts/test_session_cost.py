@@ -56,6 +56,12 @@ def said(ident, model="claude-opus-5-6", at=AT, counts=None, **tokens):
     return row
 
 
+def entry(kind="message", model=None, **tokens):
+    """One entry of `usage.iterations`."""
+    named = {} if model is None else {"model": model}
+    return {"type": kind, **named, **usage(**tokens)}
+
+
 def compacted(uuid, at=AT, subtype="compact_boundary"):
     return {"type": "system", "subtype": subtype, "uuid": uuid, "timestamp": at}
 
@@ -283,6 +289,118 @@ def synthetic():
         refused(box.cost(), "no price for <synthetic>")
 
 
+# usage.iterations
+
+def model_line(tokens_in, tokens_out, usd, model="claude-opus-5-6"):
+    return (f"{model}: input {tokens_in:,}, 5m cache write 0, 1h cache write 0, cache read 0, output {tokens_out:,},"
+            f" ${usd}")
+
+
+@case("an advisor's tokens are priced at the advisor's model")
+def advisor():
+    executor = dict(input=500_000, output=100_000)
+    with Box() as box:
+        box.main(said("m", "claude-sonnet-5-6", **executor, iterations=[
+            entry(**executor), entry("advisor_message", "claude-opus-5-6-20261101", input=100_000, output=50_000)]))
+        printed(box.cost(),
+                model_line(100_000, 50_000, "1.40"),
+                model_line(500_000, 100_000, "2.00", "claude-sonnet-5-6"),
+                "Total: at least $3.40, 0 compactions not counted")
+
+
+@case("AC2: an advisor with no price is named, with no total")
+def unknown_advisor():
+    with Box() as box:
+        box.main(said("m", output=5, iterations=[entry(output=5), entry("advisor_message", "claude-opus-9", output=5)]))
+        refused(box.cost(), "no price for claude-opus-9 (")
+
+
+@case("a compaction entry, which has no model and no cache fields, is priced at the message's model")
+def compaction_entry():
+    summary = {"type": "compaction", "input_tokens": 180_000, "output_tokens": 4_000}
+    with Box() as box:
+        box.main(said("m", "claude-sonnet-5-6", input=23_000, output=1_000,
+                      iterations=[summary, entry(input=23_000, output=1_000)]))
+        printed(box.cost(),
+                model_line(203_000, 5_000, "0.45", "claude-sonnet-5-6"),
+                "Total: at least $0.45, 0 compactions not counted")
+
+
+@case("after a fallback, a declined attempt counts at its own model, and one with no output does not count")
+def fallback():
+    answer = dict(input=200_000, output=40_000)
+    with Box() as box:
+        box.main(said("m", "claude-opus-4-8", **answer, iterations=[
+            entry(model="claude-fable-5-2", input=1_000_000),
+            entry(model="claude-sonnet-5-6", input=100_000, output=10_000),
+            entry("fallback_message", "claude-opus-4-8", **answer)]))
+        printed(box.cost(),
+                model_line(200_000, 40_000, "2.00", "claude-opus-4-8"),
+                model_line(100_000, 10_000, "0.30", "claude-sonnet-5-6"),
+                "Total: at least $2.30, 0 compactions not counted")
+
+
+@case("after a fallback, an attempt that names no model is not priced at the model that answered")
+def declined_unnamed():
+    with Box() as box:
+        box.main(said("m", output=50_000, iterations=[
+            entry(input=1_000_000, output=100_000), entry("fallback_message", "claude-opus-5-6", output=50_000)]))
+        total(box.cost(), "1.00")
+
+
+@case("with no fallback, an entry with no output counts")
+def no_output():
+    with Box() as box:
+        box.main(said("m", iterations=[entry(input=1_000_000)]))
+        total(box.cost(), "4.00")
+
+
+@case("iterations that are null or empty leave the top level to be priced")
+def no_iterations():
+    for iterations in (None, []):
+        with Box() as box:
+            box.main(said("m", output=50_000, iterations=iterations))
+            total(box.cost(), "1.00")
+
+
+@case("haiku 5.5 chooses its prices for each entry on its own")
+def haiku_entries():
+    half = dict(input=60_000, output=500_000)
+    with Box() as box:
+        box.main(said("m", "claude-haiku-5-5", input=120_000, output=1_000_000,
+                      iterations=[entry(**half), entry(**half)]))
+        total(box.cost(), "0.51")
+        box.main(said("m", "claude-haiku-5-5", iterations=[entry(input=100_001, output=1_000_000), entry(**half)]))
+        usd = dollars(HAIKU_LONG, (100_001, 0, 0, 0, 1_000_000)) + dollars("0.10 0.125 0.20 0.01 0.50",
+                                                                           (60_000, 0, 0, 0, 500_000))
+        same(f"{usd:.4f}", "2.8060", "the arithmetic")
+        total(box.cost(), "2.80")
+
+
+@case("fast mode doubles the message entries, and no other kind of entry")
+def fast_entries():
+    with Box() as box:
+        box.main(said("m", output=50_000, speed="fast", iterations=[entry(output=50_000)]))
+        total(box.cost(), "2.00")
+        box.main(said("m", output=50_000, speed="fast", iterations=[
+            entry(output=50_000), entry("advisor_message", "claude-opus-5-6", output=50_000)]))
+        total(box.cost(), "3.00")
+
+
+@case("a fast turn that a model with no fast mode answered through fallback is priced")
+def fast_fallback():
+    answer = dict(input=200_000, output=40_000)
+    with Box() as box:
+        box.main(said("m", "claude-opus-4-8", **answer, speed="fast", iterations=[
+            entry(model="claude-fable-5-2", input=535), entry("fallback_message", "claude-opus-4-8", **answer)]))
+        total(box.cost(), "2.00")
+        # A server tool gives the model that answered `message` entries of its own, which `speed` does not describe.
+        box.main(said("m", "claude-opus-4-8", speed="fast", iterations=[
+            entry(model="claude-fable-5-2", input=535), entry(model="claude-opus-4-8", output=40_000),
+            entry("fallback_message", "claude-opus-4-8", output=40_000)]))
+        total(box.cost(), "2.00")
+
+
 # AC3
 
 @case("AC3: --since counts only what came strictly after, in UTC when it names no offset")
@@ -426,6 +544,19 @@ UNREADABLE = [
                                   cache_creation={"ephemeral_5m_input_tokens": 3, "ephemeral_1h_input_tokens": 3}))],
      "cache_creation adds up to 6, not the 7"),
     ("a split that is not an object", [said("a", counts=bad_counts(cache_creation=7))], "cache_creation is not"),
+    ("an absurd count", [said("a", output=10**60)], ".jsonl:1: output_tokens is not a count"),
+    ("iterations that are not a list", [said("a", iterations={})], ".jsonl:1: iterations is not a list"),
+    ("an iteration that is not an object", [said("a", iterations=[7])], ".jsonl:1: an iteration is not an object"),
+    ("an iteration model that is not text", [said("a", iterations=[entry(model=7)])],
+     ".jsonl:1: an iteration's model is not a string"),
+    ("a bad count in an iteration", [said("a", iterations=[entry(), entry(input=-1)])],
+     ".jsonl:1: input_tokens is not a count"),
+    ("an iteration whose split does not add up",
+     [said("a", iterations=[{**entry(w5=3), "cache_creation_input_tokens": 7}])],
+     ".jsonl:1: cache_creation adds up to 3, not the 7"),
+    ("an iteration with cache writes and no split",
+     [said("a", iterations=[{"input_tokens": 1, "output_tokens": 1, "cache_creation_input_tokens": 7}])],
+     ".jsonl:1: no cache_creation splits the 7"),
 ]
 
 

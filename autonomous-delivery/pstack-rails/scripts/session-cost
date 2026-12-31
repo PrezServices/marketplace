@@ -4,7 +4,8 @@
 Prices a Claude Code session from its transcript, helpers included. With no transcript it takes the current
 session's own: <config>/projects/*/$CLAUDE_CODE_SESSION_ID.jsonl, where <config> is $CLAUDE_CONFIG_DIR or ~/.claude.
 Helpers are the agent-<id>.jsonl files anywhere under <transcript without .jsonl>/subagents/. A message counts once,
-by its id, with the usage of its last line.
+by its id, with the usage of its last line. Where that usage lists `iterations`, each entry is priced on its own, at
+the model it names or else the message's, in place of the top level.
 
   --since <time>  count only what came after it: ISO 8601, UTC when it has no offset
   --agent <id>    count one helper, without what its file repeats from the main transcript
@@ -17,8 +18,10 @@ Prints one line per model, in name order, then the total:
   Total: at least $<usd>, <n> compactions not counted
   logged <session> in <path>                  only with --append
 
-USD is rounded down to cents. The total is a floor: the transcript has no usage record for compactions or for small
-side calls, and US-only inference (1.1x) and web search fees are not priced.
+USD is rounded down to cents. The total is a floor: a compaction that the harness makes and small side calls have no
+usage record; in a turn that a fallback model answered, a `message` entry with no output or no model is left out, as it
+may be unbilled or another model's; that whole turn, and advisor and compaction entries, take standard prices even when
+fast; and US-only inference (1.1x) and web search fees are not priced.
 
 Exit: 0 printed; 2 input it cannot read, a model with no price or a bad argument, with nothing on stdout and
 `session-cost: <reason>` on stderr.
@@ -42,10 +45,12 @@ from _decisions import clean
 # Read from https://platform.claude.com/docs/en/about-claude/pricing
 PRICES_READ = "2026-12-31"
 # USD per million tokens, in the order of COLUMNS. `fast`: the model has a fast mode, at twice each price. `long`: the
-# prices of a message whose prompt (all but its output) is over LONG_PROMPT tokens.
+# prices of a part whose prompt (all but its output) is over LONG_PROMPT tokens.
 COLUMNS = ("input", "5m cache write", "1h cache write", "cache read", "output")
 Price = namedtuple("Price", "rates fast long", defaults=(False, None))
 LONG_PROMPT = 100_000
+# Far over any real count; past about 10**28 Decimal cannot round the total to cents.
+TOKEN_LIMIT = 10**15
 PRICES = {
     "claude-fable-5-2": Price("8 10 16 0.20 40", fast=True),
     "claude-mythos-5-2": Price("8 10 16 0.20 40", fast=True),
@@ -77,8 +82,9 @@ LEDGER_FLAGS = ("project", "playbook", "level", "target")
 AGENT_ID = re.compile(r"[A-Za-z0-9_-]+")
 MODEL_DATE = re.compile(r"-[0-9]{8}\Z")
 
-# `tokens` is in the order of COLUMNS.
-Message = namedtuple("Message", "model tokens fast")
+# What is priced on its own: one entry of a message's `usage.iterations`, or its top level. `tokens` is in the order of
+# COLUMNS.
+Part = namedtuple("Part", "model tokens fast")
 
 
 class Unreadable(Exception):
@@ -195,15 +201,13 @@ def token_count(usage, field, where, optional=False):
     if value is None and optional:
         return 0
     # `type`, not isinstance: true is not a count.
-    if type(value) is not int or value < 0:
+    if type(value) is not int or not 0 <= value < TOKEN_LIMIT:
         raise Unreadable(f"{where}: {field} is not a count of tokens")
     return value
 
 
-def read_message(message, where):
-    usage, model = message["usage"], message.get("model")
-    if not (isinstance(usage, dict) and isinstance(model, str) and isinstance(message.get("id"), str)):
-        raise Unreadable(f"{where}: an assistant message needs a string id, a string model and a usage object")
+def read_tokens(usage, where):
+    """The counts of a usage object or of one of its iterations, in the order of COLUMNS."""
     written = token_count(usage, "cache_creation_input_tokens", where, optional=True)
     split = usage.get("cache_creation")
     if split is None:
@@ -217,14 +221,44 @@ def read_message(message, where):
                        for ttl in ("5m", "1h"))
         if usage.get("cache_creation_input_tokens") is not None and sum(writes) != written:
             raise Unreadable(f"{where}: cache_creation adds up to {sum(writes)}, not the {written} cache write tokens")
-    tokens = (token_count(usage, "input_tokens", where), *writes,
-              token_count(usage, "cache_read_input_tokens", where, optional=True),
-              token_count(usage, "output_tokens", where))
-    return Message(MODEL_DATE.sub("", model), tokens, usage.get("speed") == "fast")
+    return (token_count(usage, "input_tokens", where), *writes,
+            token_count(usage, "cache_read_input_tokens", where, optional=True),
+            token_count(usage, "output_tokens", where))
+
+
+def read_message(message, where):
+    """The parts of one assistant message: its `usage.iterations`, or else the top level of its usage."""
+    usage, model = message["usage"], message.get("model")
+    if not (isinstance(usage, dict) and isinstance(model, str) and isinstance(message.get("id"), str)):
+        raise Unreadable(f"{where}: an assistant message needs a string id, a string model and a usage object")
+    # `speed` is that of the attempt that opened the stream: it says nothing about advisor or compaction entries, nor,
+    # after a fallback, about which `message` entries are that attempt's.
+    fast = usage.get("speed") == "fast"
+    entries = usage.get("iterations")
+    if entries is not None and not isinstance(entries, list):
+        raise Unreadable(f"{where}: iterations is not a list")
+    if not entries:
+        return [Part(MODEL_DATE.sub("", model), read_tokens(usage, where), fast)]
+    if not all(isinstance(entry, dict) for entry in entries):
+        raise Unreadable(f"{where}: an iteration is not an object")
+    fell_back = any(entry.get("type") == "fallback_message" for entry in entries)
+    parts = []
+    for entry in entries:
+        named, kind = entry.get("model"), entry.get("type")
+        if not (named is None or isinstance(named, str)):
+            raise Unreadable(f"{where}: an iteration's model is not a string")
+        tokens = read_tokens(entry, where)
+        # After a fallback such an entry may be a declined attempt: with no output it may be unbilled, and no field says
+        # whether it was; with no model it cannot take the price of the model that answered.
+        if fell_back and kind == "message" and (named is None or not tokens[-1]):
+            continue
+        parts.append(Part(MODEL_DATE.sub("", model if named is None else named), tokens,
+                          fast and kind == "message" and not fell_back))
+    return parts
 
 
 def records(path):
-    """(key, row, where, message) for each priced line and each compaction, whose message is None."""
+    """(key, row, where, parts) for each priced line and each compaction, whose parts are None."""
     for number, row in json_rows(path):
         where = f"{path}:{number}"
         if row.get("type") == "system" and row.get("subtype") == "compact_boundary":
@@ -233,8 +267,8 @@ def records(path):
         elif row.get("type") == "assistant":
             message = row.get("message")
             if isinstance(message, dict) and message.get("usage") is not None:
-                read = read_message(message, where)
-                yield ("message", message["id"]), row, where, read
+                parts = read_message(message, where)
+                yield ("message", message["id"]), row, where, parts
 
 
 def is_after(row, since, where):
@@ -245,12 +279,12 @@ def is_after(row, since, where):
 
 
 def select(paths, since):
-    """{key: message, None for a compaction} of the lines after `since`. A later line replaces an earlier one."""
+    """{key: parts, None for a compaction} of the lines after `since`. A later line replaces an earlier one."""
     found = {}
     for path in paths:
-        for key, row, where, message in records(path):
+        for key, row, where, parts in records(path):
             if since is None or is_after(row, since, where):
-                found[key] = message
+                found[key] = parts
     return found
 
 
@@ -265,33 +299,33 @@ def counted(transcript, since, agent):
     if not own:
         raise Unreadable(f"no helper {agent} in this session")
     repeated = select([transcript], None)
-    return {key: message for key, message in select(own, since).items() if key not in repeated}
+    return {key: parts for key, parts in select(own, since).items() if key not in repeated}
 
 
-def cost(message):
-    """The USD of one message, or None when PRICES has no price for it."""
-    price = PRICES.get(message.model)
-    if price is None or (message.fast and not price.fast):
+def cost(part):
+    """The USD of one part, or None when PRICES has no price for it."""
+    price = PRICES.get(part.model)
+    if price is None or (part.fast and not price.fast):
         return None
-    *prompt, _ = message.tokens
+    *prompt, _ = part.tokens
     rates = price.long if price.long and sum(prompt) > LONG_PROMPT else price.rates
-    usd = sum(tokens * Decimal(rate) for tokens, rate in zip(message.tokens, rates.split())) / 1_000_000
-    return usd * 2 if message.fast else usd
+    usd = sum(tokens * Decimal(rate) for tokens, rate in zip(part.tokens, rates.split())) / 1_000_000
+    return usd * 2 if part.fast else usd
 
 
-def by_model(messages):
-    """{model: (tokens, usd)} summed over `messages`."""
+def by_model(parts):
+    """{model: (tokens, usd)} summed over `parts`."""
     summed, unpriced = {}, set()
-    for message in messages:
+    for part in parts:
         # The harness writes an error text of its own as a `<synthetic>` message that used no tokens.
-        if message.model == "<synthetic>" and not any(message.tokens):
+        if part.model == "<synthetic>" and not any(part.tokens):
             continue
-        usd = cost(message)
+        usd = cost(part)
         if usd is None:
-            unpriced.add(message.model + (" in fast mode" if message.fast and message.model in PRICES else ""))
+            unpriced.add(part.model + (" in fast mode" if part.fast and part.model in PRICES else ""))
             continue
-        tokens, spent = summed.get(message.model, ((0,) * len(COLUMNS), Decimal(0)))
-        summed[message.model] = (tuple(map(sum, zip(tokens, message.tokens))), spent + usd)
+        tokens, spent = summed.get(part.model, ((0,) * len(COLUMNS), Decimal(0)))
+        summed[part.model] = (tuple(map(sum, zip(tokens, part.tokens))), spent + usd)
     if unpriced:
         raise Unreadable(f"no price for {', '.join(sorted(unpriced))} (prices read {PRICES_READ})")
     return summed
@@ -353,8 +387,8 @@ def report(args):
     """The lines to print. With --append the ledger is written first, so a ledger problem prints nothing."""
     transcript = own_transcript() if args.transcript is None else args.transcript
     found = counted(transcript, args.since, args.agent)
-    summed = by_model(message for message in found.values() if message is not None)
-    compactions = sum(message is None for message in found.values())
+    summed = by_model(part for parts in found.values() if parts is not None for part in parts)
+    compactions = sum(parts is None for parts in found.values())
     lines = [f"{model}: " + ", ".join(f"{name} {count:,}" for name, count in zip(COLUMNS, tokens)) + f", ${cents(usd)}"
              for model, (tokens, usd) in sorted(summed.items())]
     total = cents(sum((usd for _, usd in summed.values()), Decimal(0)))
