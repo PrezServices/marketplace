@@ -22,6 +22,9 @@ playbook and skills. pstack rails adds what a workspace needs around it:
   a yes per level (the idea, the big picture, the cut, the wave), and nothing
   below a level is worked on without it. Each ticket keeps five rules, and a
   plan of several is checked by `scripts/graph` and `scripts/shape-check`.
+  Each checkpoint draws its diagrams, takes a review and passes
+  `scripts/checkpoint check` before it is shown (a Stop hook sends back one
+  without its `Checked:` line), and its cost and answer are recorded.
   `/pstack-rails:create-task` writes each ticket with seven fixed sections
   (problem, context, goals, non-goals, acceptance criteria, functional
   requirements, tech decisions) in Linear, Jira or GitHub Issues. It starts
@@ -135,6 +138,7 @@ To remove it, or to switch delivery systems: `/pstack-rails:teardown`, then
 | `hooks/` | Session start; the `Agent` and `Workflow` guards, with `workflow_scan.py`, which reads `agent()` calls without running the script; and the workspace guards (`no-*.py`) |
 | `hooks/premise-gate.py`, `hooks/test_premise_gate.py` | Counts verify-command failures per repo; refuses the run after two identical failures until a `premise` row is logged |
 | `hooks/pr-verification.py`, `hooks/test_pr_verification.py` | Refuses `gh pr create` (not `--draft`), `gh pr ready` and `gh pr merge` when the PR body has no Verification section with fenced output |
+| `hooks/checkpoint-gate.py`, `hooks/test_checkpoint_gate.py` | Sends back a reply that shows a shape checkpoint with no `Checked:` line that `scripts/checkpoint check` stamped |
 | `hooks/_decisions.py`, `hooks/test_decisions.py` | The decision log: find, read and append rows |
 | `templates/pull_request.md` | The PR briefing: Why, What changed, Verification, Not verified, Decisions and open questions |
 | `skills/shape` | Take an idea to build-ready tickets: the levels and checkpoints, the modifiers, the ticket rules, the plan format and five playbooks |
@@ -146,11 +150,12 @@ To remove it, or to switch delivery systems: `/pstack-rails:teardown`, then
 | `ported.json` | The source, pinned commit and file hashes of every ported skill |
 | `scripts/sync` | Puts each submodule folder on its configured branch at origin's latest commit; `--pull` pulls the workspace root first; `--branch <repo>` prints that branch |
 | `scripts/test_sync.py` | Drives `scripts/sync` against throwaway repos |
-| `scripts/graph` | Reads a ticket plan as JSON; prints its waves, depth, width and critical path, and flags a plan that is a chain |
+| `scripts/graph` | Reads a ticket plan as JSON; prints its waves, depth, width and critical path, and flags a plan that is a chain; `--mermaid` prints the waves diagram |
 | `scripts/test_graph.py` | Drives `scripts/graph`: one case per flag and error, and properties on generated graphs |
 | `scripts/shape-check` | Reads a shaped project's plan as JSON and lists what it is missing; `--playbooks <dir>` lists each line of a playbook that builds |
 | `scripts/test_shape_check.py` | Drives `scripts/shape-check`: one case per finding, unreadable plan and bad argument |
 | `scripts/checkpoint`, `scripts/test_checkpoint.py` | Refuses a checkpoint without its diagrams and its review (`check`), logs the answer (`log`) and prints the reviewed hash (`hash`) |
+| `scripts/test_shape_playbooks.py` | Fails when a `shape` playbook names other diagrams than `scripts/checkpoint` wants, or its template or review brief stops passing `check` or the `Agent` guard |
 | `scripts/session-cost`, `scripts/test_session_cost.py` | Prices a session from its transcript, helpers included; `--append` writes its row to `.pstack-rails/costs.tsv` |
 | `scripts/decide` | Appends a row to the decision log |
 | `scripts/review-verdict`, `scripts/test_review_verdict.py` | Records a review verdict with the change's patch-id; `check` says whether it still stands |
@@ -187,10 +192,12 @@ python3 hooks/test_guards.py
 python3 hooks/test_decisions.py
 python3 hooks/test_premise_gate.py
 python3 hooks/test_pr_verification.py
+python3 hooks/test_checkpoint_gate.py
 python3 scripts/test_sync.py
 python3 scripts/test_graph.py
 python3 scripts/test_shape_check.py
 python3 scripts/test_checkpoint.py
+python3 scripts/test_shape_playbooks.py
 python3 scripts/test_session_cost.py
 python3 scripts/test_review_verdict.py
 python3 scripts/test_contracts_match.py
