@@ -1224,6 +1224,41 @@ def a_cost_that_cannot_be_saved_is_refused(base):
     return problems + refused(cost(root), 2, f"origin/main's {COSTS} has another header")
 
 
+def a_fetch_while_the_cost_is_saved_drops_no_row(base):
+    """Something else fetches the clone while `--cost` waits for origin, after main has moved."""
+    world = World(base)
+    world.move_main({COSTS: ledger(cost_row("session-o", "1.00"))})
+    root = world.clone()
+    add_cost(root, "session-a", "1.00")
+    commit(world.seed, {COSTS: ledger(cost_row("session-o", "2.00"), cost_row("session-p", "1.00"))}, "main moves")
+    git("push", "-q", "origin", "HEAD:refs/heads/later", cwd=world.seed)
+    # A git that moves main and fetches it into the clone when the script asks origin for the cost branch.
+    real = shutil.which("git")
+    write(base, "bin/git", f"""#!/bin/sh
+for arg in "$@"; do
+  if [ "$arg" = ls-remote ]; then
+    '{real}' -C '{world.origin}' update-ref refs/heads/main refs/heads/later
+    '{real}' -C '{root}' fetch -q origin
+  fi
+done
+exec '{real}' "$@"
+""")
+    os.chmod(os.path.join(base, "bin", "git"), 0o755)
+    env = {**ENV, "PATH": os.path.join(base, "bin") + os.pathsep + ENV["PATH"]}
+    problems = saved_cost(cost(root, env=env))
+    if world.tip("main") != world.tip("later"):
+        problems.append("main did not move during the run")
+    branch = "shape/cost-session-a"
+    fork = git("merge-base", "main", branch, cwd=world.origin)
+
+    def others(rev):
+        return [row for row in on_origin(world, rev, COSTS) if row.split("\t")[1] != "session-a"]
+
+    if others(branch) != others(fork):
+        problems.append(f"the PR changes other sessions' rows: {others(fork)} to {others(branch)}")
+    return problems
+
+
 def what_the_cost_branch_holds_is_never_dropped(base):
     problems = []
     for number, (foreign, named) in enumerate((
@@ -1390,6 +1425,7 @@ CASES = [
     a_cost_that_main_has_is_not_saved,
     the_shape_goes_on_after_its_cost_landed,
     a_cost_that_cannot_be_saved_is_refused,
+    a_fetch_while_the_cost_is_saved_drops_no_row,
     what_the_cost_branch_holds_is_never_dropped,
     a_workspace_with_no_ledger_on_main_gets_one,
     a_shallow_clone_saves_the_cost,
