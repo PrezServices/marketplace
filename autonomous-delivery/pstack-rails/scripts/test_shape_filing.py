@@ -238,6 +238,11 @@ def helper(world, root, tracker, stop=lambda point, name: False, session=SESSION
             raise RuntimeError(f"key: {shown(done)}")
         if stop("after", name):
             raise Crash
+    if stop("done", ""):
+        raise Crash
+    done = world.run("done", root=root, session=session)
+    if done.returncode and "not on origin" not in done.stderr:
+        raise RuntimeError(f"done: {shown(done)}")
 
 
 TITLES = ["Roster sync", "Roster record and store port", "Read the source roster page by page",
@@ -246,7 +251,7 @@ TITLES = ["Roster sync", "Roster record and store port", "Read the source roster
 
 
 def filed_once(world, tracker):
-    """Exactly the container and the five tickets, each created once, and their keys on origin."""
+    """Exactly the container and the five tickets, each created once, and their keys on origin, finished."""
     problems = []
     if sorted(tracker.creates) != sorted(TITLES):
         problems.append(f"the tracker got these creates: {tracker.creates}")
@@ -254,6 +259,8 @@ def filed_once(world, tracker):
     keys = groups[0]["keys"] if len(groups) == 1 else {}
     if sorted(keys) != [*NAMES, "container"] or sorted(keys.values()) != sorted(tracker.tickets):
         problems.append(f"origin has the keys {groups}")
+    if "finished" not in (groups[0] if groups else {}):
+        problems.append("origin does not say the filing is finished")
     return problems
 
 
@@ -262,7 +269,8 @@ def filed_once(world, tracker):
 def the_fixture_is_valid(base):
     world = World(base)
     problems = want(world.run("check"), 0, "findings: none\n")
-    problems += want(world.run("check", "--yes"), 0, "findings: none\nfiled: 0 of 5\nmissing: A, B, C, D, E\n")
+    problems += want(world.run("check", "--yes"), 0,
+                     "findings: none\nfiled: 0 of 5\nmissing: container, A, B, C, D, E\nfinished: no\n")
     digest = subprocess.run([os.path.join(HERE, "checkpoint"), "hash", os.path.join(FIXTURE, FOLDER)],
                             capture_output=True, text=True, timeout=20).stdout.strip()
     stamp = json.loads(read(FIXTURE, f"{FOLDER}/stamp.json"))
@@ -279,7 +287,8 @@ def a_stop_after_two_of_five_files_only_the_rest(base):
         return ["the run was not stopped"]
     except Crash:
         pass
-    problems = want(world.run("check", "--yes"), 0, "findings: none\nfiled: 2 of 5\nmissing: C, D, E\n")
+    problems = want(world.run("check", "--yes"), 0,
+                    "findings: none\nfiled: 2 of 5\nmissing: C, D, E\nfinished: no\n")
     shutil.rmtree(world.root)  # the machine is gone
     root = world.clone()
     lines = work(world.run("start", root=root))
@@ -294,7 +303,7 @@ def a_stop_after_two_of_five_files_only_the_rest(base):
     helper(world, root, tracker)
     problems += filed_once(world, tracker)
     return problems + want(world.run("check", "--yes", root=root), 0,
-                           "findings: none\nfiled: 5 of 5\nmissing: none\n")
+                           "findings: none\nfiled: 5 of 5\nmissing: none\nfinished: yes\n")
 
 
 def the_first_run_creates_without_looking_up(base):
@@ -384,7 +393,7 @@ def random_interruptions_file_each_ticket_once(base):
                 root = world.clone()
         found = filed_once(world, tracker)
         problems += [f"seed {seed}: {problem}" for problem in found]
-    missed = {"before", "between", "after", "push", "machine"} - hit
+    missed = {"before", "between", "after", "done", "push", "machine"} - hit
     return problems + ([f"no seed hit {sorted(missed)}"] if missed else [])
 
 
@@ -473,6 +482,7 @@ def nothing_is_filed_without_a_logged_yes(base):
         found = findings(world.run("start"), said)
         found += findings(world.run("check", "--yes"), said)
         found += want(world.run("key", "A", "FIX-1"), 1, "", (f"shape-filing: {said}",))
+        found += want(world.run("done"), 1, "", (f"shape-filing: {said}",))
         if (world.tip(), git("status", "--porcelain", cwd=world.root)) != before:
             found.append("something was written or pushed")
         problems += [f"{change.__name__}: {problem}" for problem in found]
@@ -670,6 +680,48 @@ def a_key_is_saved_once(base):
     return problems + ([f"temporary files stay: {left}"] if left else [])
 
 
+def filing_is_done_only_after_done(base):
+    world = World(base)
+    world.spend(1000)
+    problems = want(world.run("done"), 1, "", ("this yes has no start",))
+    problems += want(world.run("start"), 0)
+    problems += want(world.run("done"), 1, "", ("not finished: no key for container, A, B, C, D, E",))
+    for number, name in enumerate(NAMES, 2):
+        problems += want(world.run("key", name, f"FIX-{number}"), 0, f"filed {name} as FIX-{number}\n")
+    # The new container counts.
+    status = "findings: none\nfiled: 5 of 5\nmissing: {}\nfinished: {}\n"
+    problems += want(world.run("check", "--yes"), 0, status.format("container", "no"))
+    problems += want(world.run("done"), 1, "", ("not finished: no key for container",))
+    problems += want(world.run("key", "container", "FIX-P"), 0, "filed container as FIX-P\n")
+    # Every key is saved and the run died before the description: it is not finished.
+    problems += want(world.run("check", "--yes"), 0, status.format("none", "no"))
+    lines = work(world.run("start"))
+    if "description: write it whole, after the tickets" not in lines:
+        problems.append(f"an unfinished run has no description to write: {lines}")
+
+    def cost():
+        return float(world.on_origin(COSTS).split("\n")[1].split("\t")[6])
+
+    before = cost()
+    world.spend(900_000)
+    world.refuse_pushes()
+    problems += want(world.run("done"), 1, "finished\n",
+                     ("finished is saved in the folder and not on origin: cannot push",))
+    world.refuse_pushes(False)
+    problems += want(world.run("done"), 0, "finished\n")
+    if "finished" not in next(iter(world.filed_on_origin().values())) or cost() <= before:
+        problems.append("`done` did not save the finish and the cost row")
+    finished = read(world.root, f"{FOLDER}/filed.json")
+    problems += want(world.run("done"), 0, "finished\n")
+    if read(world.root, f"{FOLDER}/filed.json") != finished:
+        problems.append("a second `done` changed filed.json")
+    problems += want(world.run("check", "--yes"), 0, status.format("none", "yes"))
+    lines = work(world.run("start"))
+    if [line for line in lines if not line.startswith(("done ", "started: "))]:
+        problems.append(f"a finished run has work: {lines}")
+    return problems
+
+
 def a_start_that_cannot_push_prints_no_work(base):
     world = World(base)
     world.refuse_pushes()
@@ -754,7 +806,8 @@ def a_later_yes_updates_what_an_earlier_one_filed(base):
     helper(world, world.root, tracker)
     if tracker.creates.count("Alert on a late run") != 1 or len(tracker.creates) != 7:
         problems.append(f"creates: {tracker.creates}")
-    return problems + want(world.run("check", "--yes"), 0, "findings: none\nfiled: 2 of 2\nmissing: none\n")
+    return problems + want(world.run("check", "--yes"), 0,
+                           "findings: none\nfiled: 2 of 2\nmissing: none\nfinished: yes\n")
 
 
 def a_later_session_is_sent_to_the_branch_on_origin(base):
@@ -771,7 +824,7 @@ def a_later_session_is_sent_to_the_branch_on_origin(base):
 
     # The landed branch is still on origin and holds nothing that main lacks.
     problems = want(world.run("check", "--yes", root=from_main("after-landing")), 0,
-                    "findings: none\nfiled: 5 of 5\nmissing: none\n")
+                    "findings: none\nfiled: 5 of 5\nmissing: none\nfinished: yes\n")
     # A second yes on the branch, whose filing run dies after 1 of 3.
     facts = read(world.root, f"{FOLDER}/facts.md")
     last = entry_of(facts, "E")
@@ -828,6 +881,7 @@ CASES = [
     the_other_findings_are_told,
     the_work_is_in_order,
     a_key_is_saved_once,
+    filing_is_done_only_after_done,
     a_start_that_cannot_push_prints_no_work,
     the_plan_takes_the_tracker_keys,
     a_later_yes_updates_what_an_earlier_one_filed,

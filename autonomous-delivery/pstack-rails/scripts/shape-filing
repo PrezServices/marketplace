@@ -2,13 +2,14 @@
 """Usage: shape-filing check <folder> [--yes]
        shape-filing start <folder>
        shape-filing key <folder> <ticket> <key>
+       shape-filing done <folder>
        shape-filing plan <folder>
 <folder> is a shape folder, <root>/.pstack-rails/shapes/<slug>/. Files the tickets of an approved shape, each one
 once. facts.md of the folder says what each ticket holds (its format is in skills/shape/filing.md). filed.json of the
 folder says what the tracker already has:
 
   {"<checked of a yes>": {"started": "<ISO 8601, UTC>", "titles": {"<ticket>": "<title>"},
-                          "keys": {"<ticket>": "<tracker key>"}}}
+                          "keys": {"<ticket>": "<tracker key>"}, "finished": "<ISO 8601, UTC>"}}
 
 `titles` holds what `start` told a run under that yes to create, saved before the first create. The key of the name `container` is that of a container the run created. plan.json and checkpoint.md are never
 written: the stamp hashes them.
@@ -43,8 +44,9 @@ The origin finding is shape-save's refusal, told before anything is filed: the c
 holds keys, rows or files this clone never had. Where that cannot be told, as with no origin in reach, it is a
 warning on stderr and check goes on.
 
-With --yes and no finding it then prints how far filing is under this yes, such as `filed: 2 of 5` and
-`missing: C, D, E` (`missing: none` when every ticket has its key).
+With --yes and no finding it then prints how far filing is under this yes, such as `filed: 2 of 5`,
+`missing: C, D, E` and `finished: no`. `filed:` counts tickets; `missing:` names each one with no key, and the
+new container too, or is `none`. `finished:` is `yes` once `done` ran.
 
 `start` does `check --yes` and stops on a finding, writing nothing. Otherwise it marks this yes as started in
 filed.json, records the cost row, saves the folder (below) and prints the work, blockers before the tickets that
@@ -56,7 +58,7 @@ wait for them and the human QA pass last:
                                         the key. Also every `File: pass` ticket, which may be there already
   update <KEY> (<ticket>): <title>      the entry has a Key: line
   done <ticket>: <KEY>                  filed under this yes
-  description: write it whole, after the tickets      with a plan.json and a container
+  description: write it whole, after the tickets      with a plan.json and a container, until `done`
   started: <ISO 8601>                   when the first run of this folder started
 
 `create container` reads `find, then create container` like a ticket. A title that an earlier yes had the ticket
@@ -68,6 +70,10 @@ without a logged yes and a `start`, for a ticket there is nothing to file for, f
 or for a key another ticket has. A key that an earlier yes saved under another name is another ticket's, unless the
 entry's own Key: line names it or the entry is `File: pass`, which is found by its title. The same key again only
 saves.
+
+`done` says the filing is finished, the description written and the tickets read back: run it last. It refuses
+while a ticket or the new container has no key. Otherwise it records `finished`, prints `finished`, records the
+cost row and saves, as `key` does.
 
 `plan` prints plan.json with each ticket's key and each blocker's replaced by its tracker key where one is known:
 this yes's, else the entry's Key: line, else an earlier yes's. It is what scripts/graph reads.
@@ -246,7 +252,8 @@ def read_filed(shape):
         return {}
     filed = checkpoint.read_json(path, raw)
     for group in filed.values():
-        if not (isinstance(group, dict) and isinstance(group.get("started", ""), str)
+        if not (isinstance(group, dict)
+                and all(isinstance(group.get(field, ""), str) for field in ("started", "finished"))
                 and isinstance(group.get("keys"), dict) and isinstance(group.get("titles", {}), dict)
                 and all(isinstance(value, str)
                         for value in (*group["keys"].values(), *group.get("titles", {}).values()))):
@@ -380,6 +387,17 @@ def to_file(facts):
     return [entry for entry in facts.entries if entry.kind in FILE_KINDS]
 
 
+def tickets_to_file(shape, facts, plan):
+    """The names of the tickets to file, in order."""
+    return [entry.name for entry in filing_order(shape, facts, plan) if entry.kind in FILE_KINDS]
+
+
+def without_key(facts, names, keys):
+    """The new container and each of `names`, where `keys` has none."""
+    container = [CONTAINER] if new_container(facts) else []
+    return [name for name in (*container, *names) if name not in keys]
+
+
 def filing_order(shape, facts, plan):
     """The entries, a blocker or parent before what waits for it, else in the plan's order and then facts.md's, and
     the human QA pass last."""
@@ -435,14 +453,15 @@ def check(shape, args):
         return report_findings(found)
     print("findings: none")
     if args.yes:
-        keys = keys_of(read_filed(shape), current(shape))
-        names = [entry.name for entry in filing_order(shape, facts, plan) if entry.kind in FILE_KINDS]
-        missing = [name for name in names if name not in keys]
-        print(f"filed: {len(names) - len(missing)} of {len(names)}\nmissing: {', '.join(missing) or 'none'}")
+        group = read_filed(shape).get(current(shape), {})
+        keys, names = group.get("keys", {}), tickets_to_file(shape, facts, plan)
+        print(f"filed: {sum(name in keys for name in names)} of {len(names)}\n"
+              f"missing: {', '.join(without_key(facts, names, keys)) or 'none'}\n"
+              f"finished: {'yes' if 'finished' in group else 'no'}")
     return 0
 
 
-# start and key
+# start, key and done
 
 def run_script(shape, name, *args):
     return subprocess.run([sys.executable, os.path.join(HERE, name), *args], cwd=shape.root, stdin=subprocess.DEVNULL,
@@ -479,6 +498,10 @@ def with_earlier_titles(filed, checked, ticket, title):
     return title + "".join(f" (or: {old})" for old in earlier if old != title)
 
 
+def now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def work_lines(shape, facts, plan, filed, checked, resumed):
     keys = keys_of(filed, checked)
     lines = []
@@ -498,7 +521,7 @@ def work_lines(shape, facts, plan, filed, checked, resumed):
         else:
             verb = "find, then create" if resumed or entry.kind == "pass" else "create"
             lines.append(f"{verb} {entry.name}: {with_earlier_titles(filed, checked, entry.name, entry.title)}")
-    if plan and facts.fields["Container"].lower() != "none":
+    if plan and facts.fields["Container"].lower() != "none" and "finished" not in filed[checked]:
         lines.append("description: write it whole, after the tickets")
     lines.append(f"started: {min(group['started'] for group in filed.values() if 'started' in group)}")
     return lines
@@ -511,7 +534,7 @@ def start(shape, args):
     checked, filed = current(shape), read_filed(shape)
     resumed = any("started" in group for group in filed.values())
     group = filed.setdefault(checked, {"keys": {}})
-    group.setdefault("started", datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    group.setdefault("started", now())
     group.setdefault("titles", {}).update(titles_to_create(facts, group["keys"]))
     write_filed(shape, filed)
     try:
@@ -549,7 +572,8 @@ def key_refusal(facts, filed, checked, ticket, key):
     return None
 
 
-def key(shape, args):
+def started_filing(shape):
+    """(the facts, filed, the `checked` of this yes, its group), once `start` has run under it."""
     problem = yes_problem(shape)
     if problem:
         raise Refused(problem)
@@ -560,6 +584,11 @@ def key(shape, args):
     group = filed.get(checked, {})
     if "started" not in group:
         raise Refused("this yes has no start: run shape-filing start first")
+    return facts, filed, checked, group
+
+
+def key(shape, args):
+    facts, filed, checked, group = started_filing(shape)
     ticket, value = args.ticket, args.key.strip(" ")
     refused = key_refusal(facts, filed, checked, ticket, value)
     if refused:
@@ -571,6 +600,21 @@ def key(shape, args):
         record(shape, facts)
     except Refused as problem:
         raise Refused(f"{ticket} is saved in the folder and not on origin: {problem}")
+    return 0
+
+
+def done(shape, args):
+    facts, filed, _, group = started_filing(shape)
+    missing = without_key(facts, tickets_to_file(shape, facts, read_plan(shape)), group["keys"])
+    if missing:
+        raise Refused(f"not finished: no key for {', '.join(missing)}")
+    group.setdefault("finished", now())
+    write_filed(shape, filed)
+    print("finished", flush=True)
+    try:
+        record(shape, facts)
+    except Refused as problem:
+        raise Refused(f"finished is saved in the folder and not on origin: {problem}")
     return 0
 
 
@@ -593,7 +637,7 @@ def plan(shape, args):
 def parse_args(argv):
     parser = Parser(prog="shape-filing")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name, command in (("check", check), ("start", start), ("key", key), ("plan", plan)):
+    for name, command in (("check", check), ("start", start), ("key", key), ("done", done), ("plan", plan)):
         added = commands.add_parser(name)
         added.set_defaults(run=command)
         added.add_argument("folder")
