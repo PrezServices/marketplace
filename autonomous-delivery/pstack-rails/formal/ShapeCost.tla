@@ -1,14 +1,16 @@
 ----------------------------- MODULE ShapeCost -----------------------------
 (* `scripts/shape-save --cost` of one session against origin. The session
    spends and runs it, again and again, while its PR lands squashed, its
-   shape's own PR lands, another session's row moves on main, a person commits
-   on the cost branch and the checkout changes the rows it holds. A ledger is
-   one value per session, 0 for no row. *)
+   shape's own PR lands from a branch that can hold an older row of it, another
+   session's row moves on main, a person commits on the cost branch and the
+   checkout changes the rows it holds. A ledger is one value per session, 0 for
+   no row. Where two ledgers meet, the higher value of a session stays. *)
 EXTENDS Naturals
 
 CONSTANTS MaxSpend,
           WorkWins,     \* broken: the checkout's row of another session replaces main's
-          NoDropCheck   \* broken: pushes over a branch that holds what the push drops
+          NoDropCheck,  \* broken: pushes over a branch that holds what the push drops
+          StaleWins     \* broken: the older row of the shape's branch replaces main's
 
 VARIABLES mine,     \* this session's cost, as session-cost --append wrote it
           held,     \* the checkout's row of another session
@@ -45,16 +47,18 @@ Init ==
   /\ hadRow = FALSE
   /\ wrote = FALSE
 
-\* main's ledger, the checkout's rows of sessions main lacks, and this session's row.
+Higher(a, b) == IF a > b THEN a ELSE b
+
+\* main's ledger with the checkout's rows.
 Landing ==
   [s \in Sessions |->
-     IF s = "me" THEN mine
-     ELSE IF main[s] = 0 \/ (WorkWins /\ held # 0) THEN held ELSE main[s]]
+     IF s = "me" THEN Higher(main[s], mine)
+     ELSE IF WorkWins /\ held # 0 THEN held ELSE Higher(main[s], held)]
 
 Drops ==
   /\ branch.there
   /\ \/ branch.file /\ ~note
-     \/ branch.led["other"] # 0 /\ Landing["other"] = 0
+     \/ \E s \in Sessions : branch.led[s] > Landing[s]
 
 Spend ==
   /\ mine < MaxSpend
@@ -86,10 +90,13 @@ LandCost ==
   /\ branch' \in {branch, Gone}   \* the forge may delete a merged branch
   /\ UNCHANGED <<mine, held, hadRow, wrote>>
 
-\* shape-save <folder> and its PR: main's rows stay, and this session's row is the newest.
+\* shape-save <folder> and its PR, from a branch that holds `old`, a value this session's row had before or has now.
 LandShape ==
-  /\ main' = [s \in Sessions |-> IF s = "me" THEN mine ELSE IF main[s] = 0 THEN held ELSE main[s]]
-  /\ UNCHANGED <<mine, held, note, branch, hadRow, wrote>>
+  \E old \in 0..mine :
+     LET shaped == [s \in Sessions |-> IF s = "me" THEN old ELSE held]
+     IN /\ main' = [s \in Sessions |->
+                      IF StaleWins /\ shaped[s] # 0 THEN shaped[s] ELSE Higher(main[s], shaped[s])]
+        /\ UNCHANGED <<mine, held, note, branch, hadRow, wrote>>
 
 OtherLands ==
   /\ main["other"] < MaxSpend

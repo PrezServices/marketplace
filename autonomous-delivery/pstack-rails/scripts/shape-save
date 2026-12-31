@@ -4,12 +4,15 @@
 <folder> is a shape folder, <root>/.pstack-rails/shapes/<slug>/. Puts the shape on origin, on the current branch:
 
   1. commits <folder>, .pstack-rails/checkpoints.tsv and .pstack-rails/costs.tsv, and nothing else. A log that
-     lacks rows HEAD's has, as one copied from another branch does, gets them back first
+     lacks rows HEAD's has, as one copied from another branch does, or holds a session at a lower usd than HEAD's,
+     gets them back first
   2. when origin's branch holds only what HEAD already has or has had, as after the branch was made again from
      main, records it as merged
   3. stops at `nothing to save` when origin's main already has the folder and the rows
   4. when main changed the folder or a log, merges it. The folder stays this branch's when this branch has already
-     had main's, and each log is written as main's version plus this branch's own rows
+     had main's, and each log is written as main's version plus this branch's own rows. Of a session that two
+     ledgers have, here and in every other step, the row with the higher usd stays, because a session's cost only
+     grows
   5. runs <root>/scripts/check, when the workspace has one, and keeps the commit when it fails
   6. pushes the branch, with the hooks on and never forced
 
@@ -22,20 +25,22 @@ and nothing else, on the branch shape/cost-<session id>. It runs from any branch
 work tree as they are. <root> is where `session-cost --append` writes: the nearest folder here or above with a
 .pstack-rails, read through its link.
 
-  1. takes main's .pstack-rails/costs.tsv, plus the work tree's rows of sessions main lacks, plus the work tree's row
-     of this session, which replaces main's
+  1. takes main's .pstack-rails/costs.tsv plus the work tree's rows. Of a session that both have, the row with the
+     higher usd stays, and on equal usd the work tree's
   2. stops at `nothing to save` when main already has those rows
   3. commits that file alone in a temporary worktree of main, records origin's tip of the branch as merged when it
      has one, runs <root>/scripts/check there, and pushes, with the hooks on and never forced
 
-It refuses an origin branch that holds what the push would drop: another changed file, or a row of a session the new
-ledger lacks. It prints `saved the cost on shape/cost-<session id> at <sha>` or `nothing to save: main has the cost`.
+It refuses an origin branch that holds what the push would drop: another changed file, or a row of a session that the
+new ledger lacks or has at a lower usd. It prints `saved the cost on shape/cost-<session id> at <sha>` or `nothing to
+save: main has the cost`.
 
 Exit: 0 saved, or nothing to save; 1 refused, for a reason the session fixes; 2 a bad argument or something it
 cannot read. On 1 and 2 `shape-save: <reason>` is on stderr.
 """
 import argparse
 import contextlib
+import math
 import os
 import re
 import subprocess
@@ -64,6 +69,7 @@ LOGS = {
     ".pstack-rails/checkpoints.tsv": (checkpoint.LOG_HEADER, None),
     COSTS: (session_cost.LEDGER_HEADER, 1),
 }
+USD = session_cost.LEDGER_HEADER.split("\t").index("usd")
 SESSION_ID = re.compile(r"[A-Za-z0-9_-]+")
 GIT_REPO_VARIABLES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY")
 USERINFO = re.compile(r"://[^/\s]*@")
@@ -147,19 +153,32 @@ def row_name(row, key):
     return row.rstrip(b"\r").split(b"\t")[key:key + 1] or row
 
 
+def usd(row):
+    """The cost of a ledger row, below every cost when it holds no finite number."""
+    try:
+        value = float(row.rstrip(b"\r").split(b"\t")[USD])
+    except (IndexError, ValueError):
+        return -math.inf
+    return value if math.isfinite(value) else -math.inf
+
+
+def higher(row, than):
+    return usd(row) > usd(than)
+
+
 def lacked(have, of, key=None):
     """The rows of `of` that `have` lacks, counting repeats. With `key`, the column that names a row, the rows whose
-    name no row of `have` has."""
+    name no row of `have` has at their usd or higher."""
     if key is None:
         return added(have, of)
-    names = [row_name(row, key) for row in have]
-    return [row for row in of if row_name(row, key) not in names]
+    return [row for row in of
+            if not any(row_name(old, key) == row_name(row, key) and not higher(row, old) for old in have)]
 
 
 def merge_log(fork, base, ours, key=None):
-    """`base`'s log with the rows `ours` added since `fork`, their merge base. Each of base's rows keeps its bytes and
-    place. With `key`, the column that names a row, such a row replaces base's row of that name. Without it, a row that
-    base gained since `fork` too is not added twice."""
+    """`base`'s log with the rows `ours` added since `fork`, their merge base. Each of base's rows that stays keeps its
+    bytes and place. With `key`, the column that names a row, such a row replaces base's row of that name, unless base's
+    has a higher usd. Without it, a row that base gained since `fork` too is not added twice."""
     header = (base or ours or b"").split(b"\n")[0]
     merged, own = rows(base), added(rows(fork), rows(ours))
     if key is None:
@@ -167,17 +186,14 @@ def merge_log(fork, base, ours, key=None):
     else:
         for row in own:
             index = next((at for at, old in enumerate(merged) if row_name(old, key) == row_name(row, key)), len(merged))
-            merged[index:index + 1] = [row]
+            if not any(higher(old, row) for old in merged[index:index + 1]):
+                merged[index:index + 1] = [row]
     return b"".join(line + b"\n" for line in (header, *merged))
 
 
-def with_own_rows(log, work, key, session):
-    """`log` plus the rows of `work` that it lacks. Of a session that both have, `log`'s row stays, unless it is
-    `session`'s. Every other row of `log` keeps its bytes and place."""
-    own = added(rows(log), rows(work))
-    if key is not None:
-        own = [row for row in own if row_name(row, key) == [session] or lacked(rows(log), [row], key)]
-    return merge_log(log, log, b"\n".join([(log or work).split(b"\n")[0], *own]), key)
+def with_own_rows(log, work, key):
+    """`log` plus the rows of `work` that it lacks, merged as merge_log does."""
+    return merge_log(log, log, work, key)
 
 
 def check_header(log, header, where):
@@ -285,16 +301,15 @@ def refuse_ignored(git, slug):
 
 
 def restore_rows(git):
-    """A log of the work tree that lacks rows of HEAD's was copied from another branch: write it as HEAD's rows plus its
-    own. Of a session that both have, HEAD's row stays, unless it is this session's."""
-    session = os.environ.get("CLAUDE_CODE_SESSION_ID", "").encode()
+    """A log of the work tree that lacks rows of HEAD's, or has a session at a lower usd, was copied from another
+    branch: write it as HEAD's rows plus its own, merged as merge_log does."""
     for path, (_, key) in LOGS.items():
         full = os.path.join(git.root, path)
         head, work = git.blob("HEAD", path), checkpoint.read(full)
         if not lacked(rows(work), rows(head), key):
             continue
         with open(full, "wb") as handle:
-            handle.write(with_own_rows(head, work, key, session))
+            handle.write(with_own_rows(head, work, key))
         print(f"shape-save: {path} lacked rows that HEAD has: put them back", file=sys.stderr)
 
 
@@ -474,7 +489,7 @@ def save_cost():
     onto = f"refs/remotes/origin/{base}"
     theirs = git.blob(onto, COSTS)
     check_header(theirs, header, f"origin/{base}'s {COSTS}")
-    ledger = with_own_rows(theirs, work, key, session.encode())
+    ledger = with_own_rows(theirs, work, key)
     if rows(ledger) == rows(theirs):
         return f"nothing to save: {base} has the cost"
     branch = f"shape/cost-{session}"
