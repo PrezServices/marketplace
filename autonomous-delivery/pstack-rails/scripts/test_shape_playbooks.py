@@ -1,0 +1,313 @@
+#!/usr/bin/env python3
+"""Tests that skills/shape agrees with what enforces it: each playbook's table against the first-line table of
+scripts/checkpoint, the checkpoint template and the review brief of levels.md against `check` and
+hooks/guard-agent.py, and the steps every playbook takes.
+
+Run: python3 scripts/test_shape_playbooks.py
+"""
+import json, os, re, shutil, subprocess, sys, tempfile
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+
+sys.dont_write_bytecode = True  # loading scripts/checkpoint leaves no __pycache__
+HERE = os.path.dirname(os.path.abspath(__file__))
+PLUGIN = os.path.dirname(HERE)
+SHAPE = os.path.join(PLUGIN, "skills", "shape")
+PLAYBOOKS = os.path.join(SHAPE, "playbooks")
+GUARD = os.path.join(PLUGIN, "hooks", "guard-agent.py")
+
+loader = SourceFileLoader("pstack_rails_checkpoint", os.path.join(HERE, "checkpoint"))
+checkpoint = module_from_spec(spec_from_loader(loader.name, loader))
+loader.exec_module(checkpoint)
+
+# The playbook whose table holds each first line.
+OWNS = {
+    "change.md": ("Change:",),
+    "experiment.md": ("Experiment:",),
+    "next-wave.md": ("Next wave:",),
+    "question.md": ("Question:",),
+    "system.md": ("Level 0:", "Level 1:", "Level 2:", "Level 3:", "Level 4:", "Levels 0 to 3:"),
+}
+TWO_REVIEWERS = ("Level 2:", "Levels 0 to 3:")
+# A diagram a playbook names outside its checkpoints: next-wave redraws the project description's.
+ALSO_NAMES = {"next-wave.md": {"container"}}
+HEADER = "| First line | Diagrams | Reviewers | plan.json |"
+SLUG = "sync-store"
+
+
+def read(*parts):
+    with open(os.path.join(*parts), encoding="utf-8") as handle:
+        return handle.read()
+
+
+def flat(text):
+    return " ".join(text.split())
+
+
+# The table of each playbook
+
+def diagrams_of(cell):
+    """The cell as FIRST_LINES spells it, or the cell itself when it is not one of the three forms."""
+    if cell == "none allowed":
+        return None
+    if cell == "none required":
+        return ()
+    names = re.findall(r"`([a-z]+)`", cell)
+    return tuple(sorted(names)) if names and cell == ", ".join(f"`{name}`" for name in names) else cell
+
+
+def table(text):
+    """(first line, diagrams, reviewers, plan.json) per row of the playbook's one table."""
+    lines = text.split("\n")
+    if lines.count(HEADER) != 1:
+        return []
+    rows = []
+    for line in lines[lines.index(HEADER) + 2:]:
+        if not line.startswith("|"):
+            break
+        label, diagrams, reviewers, plan = (cell.strip() for cell in line.strip("|").split("|"))
+        rows.append((label.strip("`"), diagrams_of(diagrams), reviewers, plan))
+    return rows
+
+
+def differences(folder):
+    """What the playbooks' tables under `folder` say that scripts/checkpoint does not."""
+    found, seen = [], []
+    if sorted(os.listdir(folder)) != sorted(OWNS):
+        found.append(f"playbooks {sorted(os.listdir(folder))}, want {sorted(OWNS)}")
+    for name, owned in OWNS.items():
+        for label, diagrams, reviewers, plan in table(read(folder, name)):
+            seen.append(label)
+            if label not in checkpoint.FIRST_LINES or label not in owned:
+                found.append(f"{name}: {label!r} is not a first line of this playbook")
+                continue
+            required, needs_plan = checkpoint.FIRST_LINES[label]
+            want = (None if required is None else tuple(sorted(required)),
+                    "2" if label in TWO_REVIEWERS else "1", "yes" if needs_plan else "no")
+            if (diagrams, reviewers, plan) != want:
+                found.append(f"{name}: {label} has {(diagrams, reviewers, plan)}, want {want}")
+    found += [f"{label} is in {seen.count(label)} tables, want 1"
+              for label in checkpoint.FIRST_LINES if seen.count(label) != 1]
+    return found
+
+
+def the_tables_match_the_script(base):
+    return differences(PLAYBOOKS)
+
+
+def a_table_that_differs_is_found(base):
+    problems = []
+    for name, old, new, label in (
+            ("change.md", "`before`, `after`", "`before`", "Change:"),
+            ("next-wave.md", "| `waves` |", "| `waves`, `container` |", "Next wave:"),
+            ("question.md", "none allowed", "none required", "Question:"),
+            ("system.md", "| `Level 4:` | none required | 1 | yes |\n", "", "Level 4:")):
+        folder = os.path.join(base, label[:-1])
+        shutil.copytree(PLAYBOOKS, folder)
+        text = read(folder, name)
+        if text.count(old) != 1:
+            problems.append(f"{name} no longer holds {old!r} once")
+            continue
+        with open(os.path.join(folder, name), "w", encoding="utf-8") as handle:
+            handle.write(text.replace(old, new))
+        found = differences(folder)
+        if not any(label in problem for problem in found):
+            problems.append(f"{name} with {old!r} as {new!r} was not found: {found}")
+    return problems
+
+
+def the_prose_names_no_other_diagram(base):
+    every = {name for required, _ in checkpoint.FIRST_LINES.values() for name in required or ()}
+    problems = []
+    for playbook, owned in OWNS.items():
+        allowed = {name for label in owned for name in checkpoint.FIRST_LINES[label][0] or ()}
+        allowed |= ALSO_NAMES.get(playbook, set())
+        prose = "\n".join(line for line in read(PLAYBOOKS, playbook).split("\n") if not line.startswith("|"))
+        named = {name for name in every if f"`{name}`" in prose}
+        named |= set(re.findall(r"### Diagram: (\w+)", prose))
+        if named - allowed:
+            problems.append(f"{playbook} names {sorted(named - allowed)}")
+    return problems
+
+
+def every_playbook_takes_the_steps(base):
+    problems = []
+    append, check, log = "`scripts/session-cost --append`", "`scripts/checkpoint check`", "`scripts/checkpoint log`"
+    for playbook in OWNS:
+        text = flat(read(PLAYBOOKS, playbook))
+        missing = [part for part in ('"Showing a checkpoint"', "the review", append, check, log) if part not in text]
+        if missing:
+            problems.append(f"{playbook} does not name {missing}")
+        elif not (text.index(append) < text.index(check) < text.index(log) < text.rindex(append)):
+            problems.append(f"{playbook}: want session-cost, check, log, then session-cost again at the end")
+    return problems
+
+
+def shape_says_no_whiteboard_or_ascii(base):
+    """Also the diagram rule, said the same way in both files that state it."""
+    problems = []
+    for folder, _, names in os.walk(SHAPE):
+        for name in names:
+            text = read(folder, name).lower()
+            problems += [f"{name} says {word}" for word in ("whiteboard", "ascii") if word in text]
+    rule = "one diagram of each required kind, none beyond them"
+    problems += [f"{name} does not say {rule!r}" for name in ("levels.md", "SKILL.md")
+                 if rule not in flat(read(SHAPE, name)).lower()]
+    return problems
+
+
+# The template and the brief of levels.md
+
+def fenced(opening):
+    """The body of the fence of levels.md that the line `opening` opens."""
+    lines = read(SHAPE, "levels.md").split("\n")
+    start = lines.index(opening) + 1
+    return "\n".join(lines[start:lines.index(re.match("`+", opening)[0], start)]) + "\n"
+
+
+def brief_for(root, pstack):
+    brief = fenced("```text")
+    for name, value in (("<root>", root), ("<slug>", SLUG), ("<pstack>", pstack), ("<plugin>", PLUGIN)):
+        brief = brief.replace(name, value)
+    return brief
+
+
+def write(path, content):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(content)
+
+
+def workspace(base):
+    """(workspace root, config folder, the fake installed pstack in it)."""
+    root, config = os.path.join(base, "work"), os.path.join(base, "config")
+    write(os.path.join(root, ".pstack-rails", "config.md"), "")
+    pstack = os.path.join(config, "plugins", "cache", "cursor-plugins", "pstack", "0.15.36")
+    for skill in ("poteto-mode", "interrogate"):
+        write(os.path.join(pstack, "skills", skill, "SKILL.md"), "")
+    return root, config, pstack
+
+
+def guard_allows(root, config, prompt):
+    payload = json.dumps({"tool_name": "Agent", "tool_input": {
+        "subagent_type": "general-purpose", "model": "sonnet", "effort": "high", "prompt": prompt}})
+    done = subprocess.run([sys.executable, GUARD], input=payload, capture_output=True, text=True, timeout=20,
+                          env={**os.environ, "CLAUDE_PROJECT_DIR": root, "CLAUDE_CONFIG_DIR": config})
+    if done.returncode:
+        raise RuntimeError(f"guard-agent exited {done.returncode}: {done.stderr}")
+    if not done.stdout.strip():
+        return True
+    return json.loads(done.stdout)["hookSpecificOutput"]["permissionDecision"] != "deny"
+
+
+def the_brief_passes_the_guard(base):
+    root, config, pstack = workspace(base)
+    brief = brief_for(root, pstack)
+    problems = [] if guard_allows(root, config, brief) else ["the guard refuses the brief"]
+    skill = os.path.join(pstack, "skills", "interrogate", "SKILL.md")
+    if guard_allows(root, config, brief.replace(skill, "the interrogate skill")):
+        problems.append("the guard allows the brief without the skill's path, so the check above proves nothing")
+    review = flat(read(SHAPE, "levels.md").split("\n## The review\n")[1].split("\n## ")[0])
+    problems += [f"the review section does not say {part!r}" for part in (
+        '`subagent_type: "general-purpose"`', "`model` and `effort` passed", "`interrogate reviewers`",
+        "`shape reviewer`", "`sonnet high`") if part not in review]
+    return problems
+
+
+def the_brief_names_what_the_reviewer_reads(base):
+    root, _, pstack = workspace(base)
+    brief = brief_for(root, pstack)
+    wanted = (f"{root}/.pstack-rails/shapes/{SLUG}\n", f"{PLUGIN}/skills/shape/ticket-rules.md",
+              f"{root}/.pstack-rails/principles.md", f"{root}/.pstack-rails/ready-checklist.md",
+              "start no helpers", "$0.50")
+    problems = [f"the brief does not say {part!r}" for part in wanted if part not in brief]
+    if re.search(r"<\w", brief):
+        problems.append(f"the brief keeps a placeholder: {brief}")
+    if not os.path.isfile(os.path.join(PLUGIN, "skills", "shape", "ticket-rules.md")):
+        problems.append("ticket-rules.md is not there")
+    return problems
+
+
+def filled(first, diagrams):
+    """The template with `first`, a block per (name, mermaid source) and `none` for every other placeholder."""
+    template = fenced("````markdown")
+    blocks = "".join(f"### Diagram: {name}\n\n```mermaid\n{source}```\n\n" for name, source in diagrams)
+    text, count = re.subn(r"### Diagram: <name>\n\n```mermaid\n.*?\n```\n\n", lambda _: blocks, template, flags=re.S)
+    if count != 1:
+        raise RuntimeError("the template no longer holds one diagram block")
+    return re.sub(r"<[^<>\n]*>", "none", first + "\n" + text.split("\n", 1)[1])
+
+
+def checked(base, first, diagrams, plan=None):
+    """What the real `check` says of the filled template, reviewed by an agent whose prompt is the brief."""
+    root, config, pstack = workspace(base)
+    folder = os.path.join(root, ".pstack-rails", "shapes", SLUG)
+    text = filled(first, diagrams)
+    write(os.path.join(folder, "checkpoint.md"), text)
+    if plan:
+        write(os.path.join(folder, "plan.json"), plan)
+    rows = [{"type": "user", "message": {"content": brief_for(root, pstack)}},
+            {"type": "assistant", "message": {"id": "m1", "stop_reason": "end_turn",
+                                              "content": [{"type": "text", "text": "no findings"}]}}]
+    write(os.path.join(config, "projects", "-work", "s1", "subagents", "agent-a1.jsonl"),
+          "".join(json.dumps(row) + "\n" for row in rows))
+    env = {**os.environ, "CLAUDE_CONFIG_DIR": config, "CLAUDE_CODE_SESSION_ID": "s1"}
+
+    def run(command):
+        return subprocess.run([os.path.join(HERE, "checkpoint"), command, folder], capture_output=True, text=True,
+                              timeout=20, env=env)
+
+    write(os.path.join(folder, "review.json"), json.dumps(
+        {"checkpoint": first, "reviewed": run("hash").stdout.strip(), "reviewers": ["a1"], "findings": []}))
+    done = run("check")
+    ok = done.returncode == 0 and done.stdout.startswith("findings: none\n")
+    return [] if ok else [f"{first}: check exited {done.returncode}: {done.stdout}{done.stderr}\n{text}"]
+
+
+def the_template_has_every_required_line(base):
+    template = fenced("````markdown").split("\n")
+    return [f"no line of the template starts with {required!r}" for required in checkpoint.REQUIRED_LINES
+            if not any(line.startswith(required) for line in template)]
+
+
+def a_filled_template_passes_check(base):
+    flowchart = "flowchart LR\n  A --> B\n"
+    return checked(base, "Change: keep one store", [("before", flowchart), ("after", flowchart)])
+
+
+def the_waves_diagram_of_graph_passes_check(base):
+    plan = json.dumps({"tickets": [
+        {"key": "A", "kind": "contracts", "title": "Store \"port\""},
+        {"key": "end", "kind": "feature", "blockedBy": [{"key": "A", "artifact": "`Store` and its fake"}]}]})
+    drawn = subprocess.run([os.path.join(HERE, "graph"), "--mermaid"], input=plan, capture_output=True, text=True,
+                           timeout=20)
+    if drawn.returncode:
+        return [f"graph --mermaid exited {drawn.returncode}: {drawn.stderr}"]
+    return checked(base, "Next wave: agree two tickets", [("waves", drawn.stdout)], plan)
+
+
+CASES = [
+    the_tables_match_the_script,
+    a_table_that_differs_is_found,
+    the_prose_names_no_other_diagram,
+    every_playbook_takes_the_steps,
+    shape_says_no_whiteboard_or_ascii,
+    the_brief_passes_the_guard,
+    the_brief_names_what_the_reviewer_reads,
+    the_template_has_every_required_line,
+    a_filled_template_passes_check,
+    the_waves_diagram_of_graph_passes_check,
+]
+
+failed = 0
+for case in CASES:
+    base = os.path.realpath(tempfile.mkdtemp(prefix="pstack-rails-playbooks-"))
+    try:
+        problems = case(base)
+    finally:
+        shutil.rmtree(base)
+    if problems:
+        failed += 1
+        print(f"FAIL {case.__name__}: " + "; ".join(problems))
+print(f"{len(CASES) - failed}/{len(CASES)} pass")
+sys.exit(1 if failed else 0)

@@ -6,8 +6,12 @@ The spike's code is thrown away and never merges.
 
 Use it when nothing can be designed until a technical fact is known.
 
-**Target:** about 1 USD. This playbook starts no explorers of its own.
-No review panel, no diagram.
+**Target:** about 1 USD, the review included. This playbook starts no
+explorers of its own.
+
+| First line | Diagrams | Reviewers | plan.json |
+| --- | --- | --- | --- |
+| `Question:` | none allowed | 1 | no |
 
 1. **Write the decision the answer settles**, and what each answer leads
    to: "If yes, we build X as a `system`. If no, we stop, or do Y." A
@@ -21,10 +25,14 @@ No review panel, no diagram.
    that means go, no-go, or go with a change. A bar set after the numbers
    are seen is not a bar.
 4. **The one checkpoint**: what level 0 found, the decision, the method, the
-   bar, and what the spike will not answer. This is the only yes it needs.
-5. On the yes, file one ticket through `create-task`, with `kind` `spike`,
-   by `../ticket-rules.md` (one repo, criteria the builder can check, no
-   GitHub Actions checks or crons).
+   bar, and what the spike will not answer. Take `../levels.md`, "Showing a
+   checkpoint": the review, `scripts/session-cost --append` (`--playbook
+   question --level Question --target 1`), `scripts/checkpoint check`, then
+   the reply. This is the only yes it needs.
+5. Log the answer with `scripts/checkpoint log`. On the yes, file one
+   ticket through `create-task`, with `kind` `spike`, by `../ticket-rules.md`
+   (one repo, criteria the builder can check, no GitHub Actions checks or
+   crons).
    - Goals are what will be known, never what will be built.
    - Acceptance criteria are the measurements and the written verdict.
    - Tech decisions say the code lives only on the ticket's branch and
@@ -39,6 +47,8 @@ No review panel, no diagram.
    shortcut the spike took that must not carry over is listed in the report,
    and the playbook that follows copies that list into the ticket it
    concerns.
+7. **Last**, on every way out, run `scripts/session-cost --append` with the
+   same flags.
 
 **Reply:** the decision, the bar, the ticket's key, and what follows each
 verdict.

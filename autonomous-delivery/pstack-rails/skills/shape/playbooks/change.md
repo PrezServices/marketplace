@@ -6,7 +6,11 @@ opens no branch. It ends with one ticket that carries the ready cue.
 Use it for one known change to something that exists: copy, a fix, a small
 feature, a setting.
 
-**Target:** 1 to 3 USD. No review panel and no whiteboard.
+**Target:** 1 to 3 USD, the review included.
+
+| First line | Diagrams | Reviewers | plan.json |
+| --- | --- | --- | --- |
+| `Change:` | `before`, `after` | 1 | no |
 
 1. **Check it is one ticket.** Move to `system`, and say so, when the work
    needs three or more tickets each with its own goals and criteria, when
@@ -18,19 +22,23 @@ feature, a setting.
    repo, criteria the builder can check, no GitHub Actions checks or crons).
    In a shaped project, name the north star criterion the change advances.
    When it advances none, say so at the checkpoint.
-3. **Add a small diagram only when the change wires two or more parts
-   together.** A change inside one unit has none.
+3. **Draw `before` and `after`**: two small flowcharts of what the change
+   touches, as it works now and as it will.
 4. **Offer a design review** when a trigger in `system.md` applies. The offer
    goes in the one checkpoint. Only a review the person accepts adds a yes.
-5. **The one checkpoint**: what level 0 found, then the commitment, on one
-   page. This is the only yes a change needs.
-6. On the yes, write the ticket in full through `create-task`, as that
-   skill stands, and hand it over (`../SKILL.md`, "Handing over"): the
-   `ready` status and the ready cue in the same step (such as Todo and
-   `ready-for-dev`).
+5. **The one checkpoint**: what level 0 found, then the commitment and the
+   two diagrams, on one page. Take `../levels.md`, "Showing a checkpoint":
+   the review, `scripts/session-cost --append` (`--playbook change --level
+   Change --target 3`), `scripts/checkpoint check`, then the reply. This is
+   the only yes a change needs.
+6. Log the answer with `scripts/checkpoint log`. On the yes, write the
+   ticket in full through `create-task`, as that skill stands, and hand it
+   over (`../SKILL.md`, "Handing over"): the `ready` status and the ready cue
+   in the same step (such as Todo and `ready-for-dev`).
    A ticket filed into a shaped project is
    then added to its plan by `next-wave.md`, step 7. That asks for no second
    yes unless it stops the wave being routine.
+7. **Last**, run `scripts/session-cost --append` again, with the same flags.
 
 **Reply:** the ticket's key, what it commits to, and what was spent against
 the target.

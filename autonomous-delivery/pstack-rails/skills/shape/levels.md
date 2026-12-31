@@ -1,7 +1,7 @@
 # Levels
 
-Every playbook uses this file for what a checkpoint shows, who answers it
-and where it waits.
+Every playbook uses this file for what a checkpoint shows, how it is checked,
+who answers it and where it waits.
 
 ## One yes, or a yes per level
 
@@ -9,7 +9,7 @@ and where it waits.
 | --- | --- |
 | `question`, `experiment`, `change` | **One.** Level 0 and the commitment are shown together, and the yes goes all the way to the hand-over |
 | `next-wave`, when it is routine | **One.** The verdicts and the wave's commitments are shown together |
-| `system` | **One per level**, 0 to 3. Agreement on one level is not agreement on the next |
+| `system` | **One per level**, 0 to 3. Agreement on one level is not agreement on the next. One for all four only when the person asked for it (rule 1) |
 
 A next wave is **routine** when the north star, the parts, the thin slice
 and the order of the later items all still hold. Rewording, splitting,
@@ -27,54 +27,156 @@ it.
 
 | Level | What is agreed | Main form | Used by |
 | --- | --- | --- | --- |
-| 0. The idea | The idea restated in two sentences, the playbook and the modifier | Text in chat | every playbook |
-| 1. The big picture | The north star, the parts and what flows between them | Diagram, drawn from the text | System, Experiment (short) |
-| 2. The cut | The thin slice, the unknowns settled first, each later item in order | The level 1 diagram with the slice and the order marked | System |
+| 0. The idea | The idea restated in two sentences, the playbook and the modifier | Text; a `system` adds a `context` diagram | every playbook |
+| 1. The big picture | The north star, the parts and what flows between them | `container` and `sequence` diagrams, drawn from the text | System |
+| 2. The cut | The thin slice, the unknowns settled first, each later item in order | The `container` diagram with the slice and the order marked | System |
 | 3. The wave | What each ticket that can start now commits to | Goals and acceptance criteria per ticket, on one page | System, Next wave, Change, Question |
-| 4. Design review | Architecture and infrastructure of one ticket or part | Diagram and a decision table | optional, any playbook |
+| 4. Design review | Architecture and infrastructure of one ticket or part | A decision table | optional, any playbook |
 | Floor | Functional requirements, tech decisions, code | Not asked. Seen through the PR and QA | the build side |
 
 ## Rules
 
 1. **In a `system`, nothing is worked on below a level that has no yes.** No
    explorer, no draft and no ticket for a lower level starts while a
-   checkpoint waits. In small work the commitment is drafted before the one
-   yes, and no ticket is written in full before it.
+   checkpoint waits. The one exception: the person asked for one checkpoint
+   for the whole system. Only then are levels 0 to 3 drafted and shown
+   together as `Levels 0 to 3:`, with nothing created before the yes. In
+   small work the commitment is drafted before the one yes, and no ticket is
+   written in full before it.
 2. **A yes covers what its checkpoint showed.** In a `system` that is one
    level: a yes on the big picture approves neither the cut nor a ticket.
 3. **A checkpoint reads in a minute or two.** When it does not, it is cut
    down, not split in two.
-4. **One diagram is carried down the levels.** Each level adds a layer to the
-   same picture. A second diagram for the same idea is a defect.
+4. **One diagram of each required kind, none beyond them.** The playbook's
+   table names the kinds. A later level marks up the same `container`
+   diagram instead of drawing another.
 5. **Text is the source.** The big picture is text in the project
    description. The diagram, and a video when there is one, are drawn from
    it. A change to the plan changes the text first.
 6. **Video is made only when the person asks**, at any level and for any
    modifier, `client` included. One that is asked for follows pstack's
    `ketchup-video` rules for slides, subtitles and rendering.
-7. **A rule a script can check is a check.** In a project,
-   `scripts/shape-check` runs before every checkpoint from level 2 down, and
-   its output is part of the checkpoint.
+7. **A rule a script can check is a check.** `scripts/checkpoint check` runs
+   before every checkpoint. In a project, `scripts/shape-check` runs before
+   every checkpoint from level 2 down, and its output is part of the
+   checkpoint.
 
 ## What a checkpoint holds
 
-A checkpoint is one project update in the tracker. When there is no shaped
-project to post it to, as at level 0 and in most small work, it is the
-session's reply.
+A checkpoint is always the session's reply. When there is a shaped project,
+its tracker update is a copy of that reply.
 
+````markdown
+<the label from the playbook's table> <what needs a yes, in one sentence>
+
+<the artifact for this level>
+
+### Diagram: <name>
+
+```mermaid
+<flowchart LR, or sequenceDiagram for `sequence`>
 ```
-<Level <n>, or the playbook's name>: <what needs a yes, in one sentence>
 
-<the artifact for this level, or its link>
-Links: <diagram> · <video, when made> · <design review, when open>
+Links: <the project, a video or a design review, when there is one>
 
 Principles applied: <ID and the choice each one changed, or "none applied">
-Open questions: <numbered, each with a recommended answer>
-Spent so far: $<amount> of a $<target> target
-```
+Ready checklist: <each row that does not hold and why, "every row holds", or "no file">
+Open questions: <numbered, each with a recommended answer, or "none">
+Spent so far: at least $<amount> of a $<target> target
+````
+
+One `### Diagram:` block per diagram the table names, and none when it names
+none. The `graph` keyword is refused: write `flowchart`. The last four lines
+start their line, unbolded.
 
 The project description always carries the current links, so nobody has to
 scroll the updates to find them.
+
+## Showing a checkpoint
+
+Every playbook takes these steps where it names this section. Its table gives
+the first line, the diagrams, the reviewers and whether there is a
+`plan.json`. `SKILL.md` has the full command for each script. `<folder>` is
+`<root>/.pstack-rails/shapes/<slug>/`, in the workspace root, and `<slug>` a
+short name for the idea: one folder per idea, the same one at every level.
+
+1. **Write the files** in `<folder>`: `plan.json` where the table says so
+   (`plan.md`), then `checkpoint.md` from the template above. Its cost line
+   reads `Spent so far: at least $<amount> of a $<target> target, before the
+   review`, with the total `scripts/session-cost` prints. When that exits 2,
+   write `Spent so far: not measured, <its reason>`, never a guess.
+2. **Run `scripts/checkpoint hash <folder>`** and keep the value: the review
+   is tied to it.
+3. **Run the review** (below) and wait for every report.
+4. **Answer every finding** in `<folder>/review.json`, `[]` when there is
+   none:
+
+   ```json
+   {"checkpoint": "<first line>", "reviewed": "<hash of step 2>",
+    "reviewers": ["<agent id>"],
+    "findings": [{"title": "...", "answer": "fixed", "reason": "..."}]}
+   ```
+
+   `fixed`: the text or the plan changed because of it, raising it under
+   `Open questions:` included. `rejected`: no change, with why. `open`: left
+   for a later level, with why.
+5. **Run `scripts/session-cost --append`**, so the ledger row includes the
+   review. `--project` is the slug until there is a project. Then, only when a
+   finding was answered `fixed`, refresh `Spent so far:`. Otherwise leave the
+   reviewed text byte for byte: `check` refuses text that changed with no
+   `fixed` finding. A change no finding asked for needs a new review.
+6. **Run `scripts/checkpoint check <folder>`** and fix what it prints.
+7. **Reply with the text of `checkpoint.md`, then the `Checked:` line** it
+   printed. Never write that line into `checkpoint.md`: it would change the
+   hash. A Stop hook sends back a checkpoint without it.
+8. **On the answer, before you touch the folder**, run
+   `scripts/checkpoint log <folder> --project <name> --link <url> --answer
+   <yes|no|changes> --reason "<their words>"`. No field may be blank: before
+   there is a project, use the slug and `none`. On `changes`, revise and take
+   these steps again, review included.
+
+## The review
+
+Every checkpoint is reviewed before it is shown. `Level 2:` and `Levels 0 to
+3:` take two reviewers, one on each of the first two entries of the
+`interrogate reviewers` line of the workspace's model rules. Every other
+checkpoint takes one, on the `shape reviewer` line, or `sonnet high` when
+that line is missing.
+
+Each reviewer is an `Agent` call with `subagent_type: "general-purpose"` and
+`model` and `effort` passed, made by this session: `check` looks for its
+transcript here. The human QA pass ticket is not reviewed.
+
+Its prompt is this brief. `<root>` is the workspace root, `<pstack>` the
+pstack folder session start names, `<plugin>` the plugin folder `SKILL.md`
+names. The last line goes to a single reviewer only.
+
+```text
+Review a checkpoint before the person sees it.
+
+Shape folder: <root>/.pstack-rails/shapes/<slug>
+What counts as a finding: <pstack>/skills/interrogate/SKILL.md
+Ticket rules: <plugin>/skills/shape/ticket-rules.md
+Principles: <root>/.pstack-rails/principles.md
+Ready checklist: <root>/.pstack-rails/ready-checklist.md
+
+Read the shape folder, the rules above and the files the plan names, and
+nothing else. With no plan.json, checkpoint.md is the plan. Skip a file that
+is missing. Change no file, and start no helpers or agents.
+
+From interrogate take only its standard for a finding: proven by a run or by
+a quoted line. Do not take its fan-out or its worktrees.
+
+Look for a rule, principle or checklist row that a commitment breaks, a claim
+nothing supports, and a diagram that does not match the text. In a cut, also
+look for a missing seam, a hidden dependency, a slice that skips a real part,
+and an item that advances no criterion.
+
+Report each finding with a title, the evidence and what is expected, or "no
+findings".
+
+Your target is $0.50 for this review.
+```
 
 ## Who answers
 
@@ -85,9 +187,10 @@ owner often enough, and it goes back to the owner when it stops agreeing.
 
 ## The checkpoint log
 
-Each answered checkpoint adds one row to the workspace's checkpoint log:
-date, project, level, what was proposed, what the person answered, and their
-reason in their own words.
+`scripts/checkpoint log` keeps `.pstack-rails/checkpoints.tsv`, one row per
+answered checkpoint: `date project link level proposed answer reason
+checked`. The reason is the person's own words. It refuses a file with
+another header: rename that one and log again.
 
 - A reason that appears a second time is proposed as a principle, in rule
   form: "When X conflicts with Y, choose X, because Z." The person accepts,
@@ -106,3 +209,4 @@ alarm` line. With no line there is no alarm, only the playbook's target. It
 is an alarm, never a stop. When spending passes it, the session says what
 was spent, at which level and what is left, and the person decides whether
 it goes on. Each playbook also names a target, reported at every checkpoint.
+`scripts/session-cost` measures what was spent.
