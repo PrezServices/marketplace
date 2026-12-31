@@ -43,7 +43,10 @@ ticket before the yes. A missing north star table is not a conflict.
    the project, and its blockers with their artifacts, as `../plan.md`
    shows, in `plan.json` in the project's shape folder, on the shape's own
    branch first (`../levels.md`, "Showing a checkpoint"). Run `scripts/graph`
-   and `scripts/shape-check`.
+   and `scripts/shape-check`. A new `plan.json` voids the yes of a filing run
+   that stopped, so when `scripts/shape-filing check <folder> --yes` says
+   `finished: no`, finish that run first (`../filing.md`, "Filing the
+   tickets").
 3. **Find the stubs whose turn has come**: those whose blockers are all
    done. Reassess each one against the code that exists now, and give it one
    verdict with a one-line reason:
@@ -94,8 +97,9 @@ ticket before the yes. A missing north star table is not a conflict.
    filed is in it under its tracker key and no short label reaches **Waves**.
    Then **update the big picture text first**, then redraw the description's
    `container` diagram from it, then the project description's cut (its
-   `## Waves` section, from `scripts/graph`) and the person's steps. A project with no north star table has only its **Waves**,
-   **Blockers** and **The person's steps** sections updated.
+   `## Waves` section, from `scripts/graph`) and the person's steps. A project
+   with no north star table has only its **Waves**, **Blockers** and **The
+   person's steps** sections updated.
 8. **Last**, on every way out, run `scripts/session-cost --append` with the
    same flags. After a hand-over or a logged `no`, then land the shape's files
    (`../SKILL.md`, "Landing the shape"), as after a filing run that stopped

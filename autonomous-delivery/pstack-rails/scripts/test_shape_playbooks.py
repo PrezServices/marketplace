@@ -645,6 +645,8 @@ def each_wave_writes_the_persons_and_pass_entries(base):
 def a_change_keeps_its_facts_to_itself(base):
     problems = holds(step("change.md", 2), "to a temporary file", "its own shape folder", "no `plan.json`",
                      "one for the ticket and one for each sub-task")
+    problems += holds(step("next-wave.md", 2), "voids the yes of a filing run that stopped", "`finished: no`",
+                      "finish that run first")
     return problems + holds(step("next-wave.md", 7), "rebuild the plan from the tracker",
                             "to a temporary file, never to the folder's `plan.json`",
                             "no short label reaches **Waves**")
