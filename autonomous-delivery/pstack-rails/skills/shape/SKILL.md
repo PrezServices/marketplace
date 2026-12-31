@@ -199,14 +199,16 @@ branch it names as steps 3 and 4 say: one PR, whose body names the project or
 the slug and holds what the script printed. Its folder and its checkpoint rows
 stay on the shape's branch, and its reply says what it spent.
 
-When that PR conflicts, run `scripts/session-cost --append` and
+When the cost PR conflicts, run `scripts/session-cost --append` and
 `scripts/shape-save --cost` again. When it prints `nothing to save`, close the
 PR, since `main` has the cost.
 
 A checkpoint that still waits for its answer has not ended the run.
 
-A run that ends before it has a folder does the same, and then puts back the
-uncommitted `.pstack-rails/costs.tsv` of the checkout, so that it stays clean.
+A run that ends before it has a folder lands its cost alone too, with
+`scripts/session-cost --append` and `scripts/shape-save --cost`, and then puts
+back the uncommitted `.pstack-rails/costs.tsv` of the checkout, so that it stays
+clean.
 
 A session that only answered with the cloud link, or stopped because there is
 no tracker, is not a run and lands nothing.
