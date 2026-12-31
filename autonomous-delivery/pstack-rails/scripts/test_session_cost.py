@@ -789,12 +789,44 @@ def unpriced_writes_nothing():
         assert not os.path.exists(box.ledger), "a ledger was written"
 
 
-@case("AC5: --append takes --since")
+# The same call with --since after and before --append.
+APPEND_SINCE = ((*LEDGER_ARGS, "--since", "2026-12-31"), ("--since", "2026-12-31", *LEDGER_ARGS))
+WHOLE_SESSION = "--append records the whole session, so it takes no --since"
+
+
+def before_and_after(box):
+    """A transcript that costs $3.00 in full, and $2.00 since 2026-12-31."""
+    box.main(said("a", at="2026-12-30T00:00:00Z", output=50_000), said("b", output=100_000))
+
+
+@case("AC5: --append with --since is refused, and the saved row keeps the full cost")
 def append_since():
     with Box() as box:
-        box.main(said("a", at="2026-12-30T00:00:00Z", output=50_000), said("b", output=100_000))
-        total(box.cost(*LEDGER_ARGS, "--since", "2026-12-31"), "2.00")
-        same(cells(box), [row_of(SESSION, "2.00")], "rows")
+        before_and_after(box)
+        total(box.cost(*LEDGER_ARGS), "3.00")
+        saved = box.rows()
+        for args in APPEND_SINCE:
+            refused(box.cost(*args), WHOLE_SESSION)
+            same(box.rows(), saved, "ledger")
+
+
+@case("AC5: --append with --since creates no ledger")
+def append_since_no_ledger():
+    with Box() as box:
+        before_and_after(box)
+        for args in APPEND_SINCE:
+            refused(box.cost(*args), WHOLE_SESSION)
+            same(os.listdir(box.rails), [], "files")
+
+
+@case("AC5: --since alone prints the partial cost and leaves the saved row")
+def since_alone():
+    with Box() as box:
+        before_and_after(box)
+        box.cost(*LEDGER_ARGS)
+        saved = box.rows()
+        total(box.cost("--since", "2026-12-31"), "2.00")
+        same(box.rows(), saved, "ledger")
 
 
 @case("AC5: sessions that append at once each keep their row")
