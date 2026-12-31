@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""Usage: dry-run [<folder>]
+Files the five tickets of this fixture with a real helper, in its own `claude -p` session, and prints what it cost
+and what it wrote. It calls a paid model, at most 1.50 USD, so it is not one of the README's Tests.
+
+The helper gets the brief of skills/shape/filing.md with its paths filled in, this folder's trackers/files.md as the
+adapter (tickets become files in tracker-out/), and a throwaway copy of the workspace on the branch
+shape/five-tickets, whose origin is a bare local repo. With <folder>, which must not exist, the run stays there.
+
+Exit 0 only when all of this holds: the run ends well and costs at most 1.50 USD by scripts/session-cost, each of
+the five tickets has its own file with the seven sections in order, `ready`, the ready cue and its blockers,
+filed.json on origin holds the keys, and origin's costs.tsv has the run's row. Needs `claude`, signed in, and an
+installed pstack.
+"""
+import glob
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import uuid
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+
+sys.dont_write_bytecode = True
+FIXTURE = os.path.dirname(os.path.abspath(__file__))
+SCRIPTS = os.path.dirname(os.path.dirname(FIXTURE))
+PLUGIN = os.path.dirname(SCRIPTS)
+sys.path.insert(0, os.path.join(PLUGIN, "hooks"))
+from _pstack import newest_pstack
+
+SLUG = "five-tickets"
+FOLDER = f".pstack-rails/shapes/{SLUG}"
+BRANCH = f"shape/{SLUG}"
+LIMIT = 1.50
+SECTIONS = ["Problem statement", "Context", "Goals", "Non-goals", "Acceptance criteria", "Functional requirements",
+            "Tech decisions"]
+
+
+def load(name):
+    loader = SourceFileLoader("pstack_rails_dry_" + name.replace("-", "_"), os.path.join(SCRIPTS, name))
+    script = module_from_spec(spec_from_loader(loader.name, loader))
+    loader.exec_module(script)
+    return script
+
+
+checkpoint = load("checkpoint")
+
+
+def environment():
+    """This process's, so that `claude` can sign in, without what would make the child look like this session."""
+    env = {key: value for key, value in os.environ.items()
+           if key not in ("CLAUDE_CODE_SESSION_ID", "CLAUDE_EFFORT") and not key.startswith("GIT_")}
+    return {**env, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_AUTHOR_NAME": "dry run", "GIT_AUTHOR_EMAIL": "dry-run@example.com",
+            "GIT_COMMITTER_NAME": "dry run", "GIT_COMMITTER_EMAIL": "dry-run@example.com"}
+
+
+def git(*args, cwd):
+    return subprocess.run(["git", *args], cwd=cwd, env=environment(), capture_output=True, text=True,
+                          check=True).stdout
+
+
+def workspace(base):
+    """(the workspace, its bare origin): the fixture on main, and the branch the shape is on."""
+    root, origin = os.path.join(base, "work"), os.path.join(base, "origin.git")
+    os.makedirs(root)
+    for name in (".pstack-rails", "trackers"):
+        shutil.copytree(os.path.join(FIXTURE, name), os.path.join(root, name))
+    git("init", "-q", "--bare", "-b", "main", origin, cwd=base)
+    git("init", "-q", "-b", "main", cwd=root)
+    git("remote", "add", "origin", origin, cwd=root)
+    with open(os.path.join(root, ".gitignore"), "w", encoding="utf-8") as handle:
+        handle.write("tracker-out/\n")
+    git("add", ".gitignore", ".pstack-rails/config.md", "trackers", cwd=root)
+    git("commit", "-q", "-m", "workspace", cwd=root)
+    git("push", "-q", "origin", "main", cwd=root)
+    git("switch", "-q", "-c", BRANCH, cwd=root)
+    git("add", ".pstack-rails", cwd=root)
+    git("commit", "-q", "-m", f"shape: save {SLUG}", cwd=root)
+    git("push", "-q", "origin", BRANCH, cwd=root)
+    return root, origin
+
+
+def brief(root, pstack):
+    with open(os.path.join(PLUGIN, "skills", "shape", "filing.md"), encoding="utf-8") as handle:
+        lines = handle.read().split("\n")
+    start = lines.index("```text") + 1
+    text = "\n".join(lines[start:lines.index("```", start)]) + "\n"
+    for name, value in (("<root>", root), ("<slug>", SLUG), ("<pstack>", pstack), ("<plugin>", PLUGIN),
+                        ("<adapter>", os.path.join(root, "trackers", "files.md"))):
+        text = text.replace(name, value)
+    return text
+
+
+def read(path):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return handle.read()
+    except FileNotFoundError:
+        return ""
+
+
+def ticket(path):
+    """(the front lines as a dict, the body's `## ` headings outside fences) of a ticket file."""
+    head, _, body = read(path).partition("\n\n")
+    front = dict((part.strip() for part in line.split(":", 1)) for line in head.split("\n") if ":" in line)
+    headings = [part.text[3:].strip() for part in checkpoint.outline(body.split("\n"))
+                if isinstance(part, checkpoint.Text) and part.text.startswith("## ")]
+    return front, headings
+
+
+def judge(root, origin, session, transcript):
+    """Print what the run made. Returns what does not hold."""
+    problems = []
+    done = subprocess.run([os.path.join(SCRIPTS, "session-cost"), transcript], capture_output=True, text=True)
+    print(f"\n== session-cost\n{done.stdout}{done.stderr}", end="")
+    total = [line for line in done.stdout.split("\n") if line.startswith("Total: at least $")]
+    spent = float(total[0].split("$")[1].split(",")[0]) if total else None
+    print(f"at most ${LIMIT:.2f}: {'yes' if spent is not None and spent <= LIMIT else 'NO'}")
+    if spent is None or spent > LIMIT:
+        problems.append(f"the run cost {spent}")
+
+    filed = read(os.path.join(root, FOLDER, "filed.json"))
+    keys = next(iter(json.loads(filed or "{}").values()), {}).get("keys", {})
+    plan = json.loads(read(os.path.join(root, FOLDER, "plan.json")))
+    print("\n== tickets")
+    for row in plan["tickets"]:
+        key = keys.get(row["key"])
+        front, headings = ticket(os.path.join(root, "tracker-out", f"{key}.md"))
+        seven = headings[:7] == SECTIONS and headings[7:] in ([], ["Slicing"])
+        wanted = sorted(keys.get(blocker["key"], "?") for blocker in row["blockedBy"])
+        blocked = sorted(part.strip() for part in front.get("blocked by", "").split(",") if part.strip() != "none")
+        print(f"{row['key']} {key}: seven sections in order: {'yes' if seven else f'NO, {headings}'}; "
+              f"status {front.get('status')}, labels {front.get('labels')}, blocked by {front.get('blocked by')}")
+        if not seven:
+            problems.append(f"{row['key']}: the sections are {headings}")
+        if (front.get("status"), front.get("labels"), blocked) != ("Todo", "ready-for-dev", wanted):
+            problems.append(f"{row['key']}: want Todo, ready-for-dev and {wanted}")
+    written = sorted(glob.glob(os.path.join(root, "tracker-out", "FIX-[0-9]*.md")))
+    if len(written) != len(plan["tickets"]) or len({keys.get(row["key"]) for row in plan["tickets"]}) != 5:
+        problems.append(f"want five tickets, each once: {[os.path.basename(path) for path in written]}")
+    description = read(os.path.join(root, "tracker-out", "project.md"))
+    print(f"project.md: {len(description.splitlines())} lines")
+    if "## North star" not in description or "## Waves" not in description:
+        problems.append("the project has no description")
+
+    print(f"\n== filed.json\n{filed}", end="")
+    show = ["git", "-C", origin, "show"]
+    on_origin = subprocess.run([*show, f"{BRANCH}:{FOLDER}/filed.json"], capture_output=True, text=True).stdout
+    if not filed or on_origin != filed:
+        problems.append("origin's filed.json is not the folder's")
+    costs = subprocess.run([*show, f"{BRANCH}:.pstack-rails/costs.tsv"], capture_output=True, text=True).stdout
+    rows = [line for line in costs.split("\n") if f"\t{session}\t" in line]
+    print(f"\n== costs.tsv on origin\n{costs}", end="")
+    if len(rows) != 1:
+        problems.append("origin's costs.tsv lacks the run's row")
+    return problems
+
+
+def run(base):
+    pstack = newest_pstack()
+    if not pstack:
+        print("dry-run: no installed pstack", file=sys.stderr)
+        return 2
+    root, origin = workspace(base)
+    session = str(uuid.uuid4())
+    command = ["claude", "-p", "--session-id", session, "--agent", "pstack:poteto-agent", "--model", "sonnet",
+               "--effort", "high", "--plugin-dir", PLUGIN, "--plugin-dir", pstack, "--strict-mcp-config",
+               "--permission-mode", "acceptEdits", "--allowedTools", "Bash,Read,Write,Edit,Glob,Grep",
+               "--max-budget-usd", str(LIMIT)]
+    text = brief(root, pstack)
+    print(f"== brief\n{text}\n== {' '.join(command)}", flush=True)
+    done = subprocess.run(command, cwd=root, env=environment(), input=text, capture_output=True, text=True,
+                          timeout=900)
+    print(f"\n== reply (exit {done.returncode})\n{done.stdout}{done.stderr}", end="")
+    config = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+    transcripts = glob.glob(os.path.join(glob.escape(config), "projects", "*", f"{session}.jsonl"))
+    if not transcripts:
+        print("dry-run: the run left no transcript", file=sys.stderr)
+        return 1
+    problems = judge(root, origin, session, transcripts[0])
+    if done.returncode:
+        problems.append(f"claude exited {done.returncode}")
+    print("\n" + ("dry run: PASS" if not problems else "dry run: FAIL\n  " + "\n  ".join(problems)))
+    return 1 if problems else 0
+
+
+def main(args):
+    if len(args) > 1 or (args and (args[0].startswith("-") or os.path.exists(args[0]))):
+        print("dry-run: takes nothing, or a folder that does not exist", file=sys.stderr)
+        return 2
+    if args:
+        base = os.path.realpath(args[0])
+        os.makedirs(base)
+        return run(base)
+    with tempfile.TemporaryDirectory(prefix="pstack-rails-dry-run-") as base:
+        return run(os.path.realpath(base))
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
