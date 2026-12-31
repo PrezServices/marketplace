@@ -1,0 +1,561 @@
+#!/usr/bin/env python3
+"""Usage: shape-filing check <folder> [--yes]
+       shape-filing start <folder>
+       shape-filing key <folder> <ticket> <key>
+       shape-filing plan <folder>
+<folder> is a shape folder, <root>/.pstack-rails/shapes/<slug>/. Files the tickets of an approved shape, each one
+once. facts.md of the folder says what each ticket holds (its format is in skills/shape/filing.md). filed.json of the
+folder says what the tracker already has:
+
+  {"<checked of a yes>": {"started": "<ISO 8601, UTC>", "keys": {"<ticket>": "<tracker key>"}}}
+
+The key of the name `container` is that of a container the run created. plan.json and checkpoint.md are never
+written: the stamp hashes them.
+
+`check` prints `findings: none`, or `findings:` and one finding per line, in this order:
+
+  no stamp: run check first                                   only with --yes, as are the next two
+  text changed since the stamp
+  no logged yes for <checked>                                 the last checkpoints.tsv row of <checked> is not a yes
+  no facts.md
+  no Container line
+  Container: new needs a name, as in Container: new "Sync"
+  no Cost row line
+  Cost row: <why session-cost would refuse its flags>
+  no North star                                               the `## North star` section is missing or empty
+  no Big picture
+  ticket <t> has no entry in facts.md                         for each ticket of plan.json
+  ticket <t>: two entries
+  ticket container: the name is reserved
+  ticket <t>: no title                                        this and what follows, not for `File: none`
+  ticket <t>: File is not one of full, stub, setup, pass, none
+  ticket <t>: no <Criterion|Goals|Non-goals|Acceptance criteria|Paths|Known facts>
+  ticket <t> was filed as <KEY> under an earlier yes: give it "Key: <KEY>", or another name
+  the container was created as <KEY> under an earlier yes: write "Container: <KEY>"
+  no ticket to file                                           only with --yes
+
+With --yes and no finding it then prints how far filing is under this yes, such as `filed: 2 of 5` and
+`missing: C, D, E` (`missing: none` when every ticket has its key).
+
+`start` does `check --yes` and stops on a finding, writing nothing. Otherwise it marks this yes as started in
+filed.json, records the cost row, saves the folder (below) and prints the work, blockers before the tickets that
+wait for them and the human QA pass last:
+
+  create container: <name>              `Container: new` with no key yet
+  create <ticket>: <title>              not filed, and no run of this folder has started before
+  find, then create <ticket>: <title>   not filed, and an earlier run may have created it and died before it saved
+                                        the key. Also every `File: pass` ticket, which may be there already
+  update <KEY> (<ticket>): <title>      the entry has a Key: line
+  done <ticket>: <KEY>                  filed under this yes
+  description: write it whole, after the tickets      with a plan.json and a container
+  started: <ISO 8601>                   when the first run of this folder started
+
+`create container` reads `find, then create container` like a ticket. When the save fails it prints no work.
+
+`key` saves a ticket's key, prints `filed <ticket> as <KEY>`, records the cost row and saves. It writes nothing
+without a logged yes and a `start`, for a ticket there is nothing to file for, for a ticket that has another key,
+or for a key another ticket has. The same key again only saves.
+
+`plan` prints plan.json with each ticket's key and each blocker's replaced by its tracker key where one is known:
+this yes's, else the entry's Key: line, else an earlier yes's. It is what scripts/graph reads.
+
+Recording the cost row and saving: `session-cost --append` with the Cost row: flags, then `shape-save <folder>`. In
+a helper CLAUDE_CODE_SESSION_ID is the planning session's, so the row replaced is that session's, helpers included.
+A cost that cannot be recorded is a warning, and the save goes on: a key is never lost for a price.
+
+One filing run at a time per shape is assumed: origin refuses the push of a clone that lacks commits.
+
+Exit: 0 done; 1 a finding, a refusal or a save that failed; 2 a bad argument or something it cannot read, with
+`shape-filing: <reason>` on stderr and nothing on stdout.
+"""
+import argparse
+import datetime
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import tempfile
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+
+sys.dont_write_bytecode = True  # loading the two scripts leaves no __pycache__
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def load(name):
+    loader = SourceFileLoader("pstack_rails_filing_" + name.replace("-", "_"), os.path.join(HERE, name))
+    script = module_from_spec(spec_from_loader(loader.name, loader))
+    loader.exec_module(script)
+    return script
+
+
+checkpoint, session_cost = load("checkpoint"), load("session-cost")
+
+CONTAINER = "container"
+FILE_KINDS = ("full", "stub", "setup", "pass")
+KINDS = (*FILE_KINDS, "none")
+PARTS = ("Goals", "Non-goals", "Acceptance criteria", "Paths", "Known facts")
+FIELDS = ("File", "Key", "Repo", "Criterion", "Parent")
+
+HEADING = re.compile(r" {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$")
+TICKET = re.compile(r"(.*?):(?:[ \t]+|$)(.*)")
+BLOCKED_BY = re.compile(r"[ \t]*(?:[-*+][ \t]+)?\*\*Blocked by\*\*[ \t]+(.+?):(?:[ \t]|$)")
+NEW_CONTAINER = re.compile(r'new[ \t]+"(.*\S.*)"')
+
+
+class Unreadable(Exception):
+    pass
+
+
+class Refused(Exception):
+    pass
+
+
+class Parser(argparse.ArgumentParser):
+    def __init__(self, **options):
+        super().__init__(add_help=False, allow_abbrev=False, **options)
+
+    def error(self, message):
+        raise Unreadable(f"bad arguments: {message}")
+
+
+class Entry:
+    """One `### <ticket>: <title>` of facts.md."""
+
+    def __init__(self, name, title):
+        self.name, self.title = name, title
+        self.fields, self.parts, self.blockers = {}, set(), []
+
+    kind = property(lambda self: self.fields.get("File", ""))
+    key = property(lambda self: self.fields.get("Key") or None)
+
+
+class Facts:
+    def __init__(self):
+        self.fields, self.sections, self.entries = {}, set(), []
+
+    def entry(self, name):
+        return next((entry for entry in self.entries if entry.name == name), None)
+
+
+def read_facts(shape):
+    """The parsed facts.md, or None when there is none. Nothing in a code fence or an HTML comment is a heading or a
+    field, but a fence is content of the section it is in."""
+    raw = checkpoint.read(os.path.join(shape.path, "facts.md"))
+    if raw is None:
+        return None
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise Unreadable("facts.md is not UTF-8")
+    facts, section, entry, part = Facts(), None, None, None
+
+    def content():
+        if section == "Tickets":
+            if entry and part:
+                entry.parts.add(part)
+        elif section:
+            facts.sections.add(section)
+
+    for piece in checkpoint.outline([line.rstrip("\r") for line in text.split("\n")]):
+        if isinstance(piece, checkpoint.Fence):
+            if any(line.strip() for line in piece.body):
+                content()
+            continue
+        heading = HEADING.match(piece.text)
+        level = len(heading[1]) if heading else 0
+        if level in (1, 2):
+            section, entry, part = heading[2] if level == 2 else None, None, None
+        elif level == 3 and section == "Tickets":
+            found = TICKET.match(heading[2] or "")
+            name, title = found.groups() if found else (heading[2] or "", "")
+            entry, part = Entry(name.strip(), title.strip()), None
+            facts.entries.append(entry)
+        elif level == 4 and entry:
+            part = heading[2]
+        elif piece.text.strip():
+            content()
+            name, colon, value = piece.text.partition(":")
+            if section is None and colon and name in ("Container", "Cost row"):
+                facts.fields.setdefault(name, value.strip())
+            elif entry and part is None and colon and name in FIELDS:
+                entry.fields.setdefault(name, value.strip())
+            elif entry and part == "Known facts":
+                blocked = BLOCKED_BY.match(piece.text)
+                if blocked:
+                    entry.blockers.append(blocked[1].strip())
+    return facts
+
+
+def new_container(facts):
+    """The name of the container to create, or None."""
+    found = NEW_CONTAINER.fullmatch(facts.fields.get("Container", ""))
+    return found[1] if found else None
+
+
+def cost_flags(value):
+    """(the flags of a `Cost row:` line, None), or (None, why session-cost would refuse them). No shell reads them."""
+    try:
+        flags = shlex.split(value)
+        args = session_cost.parse_args(["--append", *flags])
+    except (ValueError, session_cost.Unreadable) as problem:
+        return None, str(problem)
+    if args.transcript is not None:
+        return None, f"bad arguments: not a flag: {args.transcript}"
+    return flags, None
+
+
+def read_plan(shape):
+    """plan.json, or None when there is none."""
+    path = os.path.join(shape.path, "plan.json")
+    raw = checkpoint.read(path)
+    if raw is None:
+        return None
+    data = checkpoint.read_json(path, raw)
+    tickets = data.get("tickets")
+    if not isinstance(tickets, list) or not all(
+            isinstance(ticket, dict) and isinstance(ticket.get("key"), str)
+            and isinstance(ticket.get("blockedBy", []), list)
+            and all(isinstance(entry, dict) and isinstance(entry.get("key"), str)
+                    for entry in ticket.get("blockedBy", [])) for ticket in tickets):
+        raise Unreadable(f"{path}: not a plan of skills/shape/plan.md")
+    return data
+
+
+# filed.json
+
+def read_filed(shape):
+    path = os.path.join(shape.path, "filed.json")
+    raw = checkpoint.read(path)
+    if raw is None:
+        return {}
+    filed = checkpoint.read_json(path, raw)
+    for group in filed.values():
+        if not (isinstance(group, dict) and isinstance(group.get("started", ""), str)
+                and isinstance(group.get("keys"), dict)
+                and all(isinstance(key, str) for key in group["keys"].values())):
+            raise Unreadable(f"{path}: not the keys of filed tickets")
+    return filed
+
+
+def write_filed(shape, filed):
+    handle, temporary = tempfile.mkstemp(prefix=".filed-", suffix=".tmp", dir=shape.path)
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as out:
+            json.dump(filed, out, indent=1)
+            out.write("\n")
+        os.chmod(temporary, 0o644)
+        os.replace(temporary, os.path.join(shape.path, "filed.json"))
+    finally:
+        if os.path.lexists(temporary):
+            os.remove(temporary)
+
+
+def current(shape):
+    """The `checked` of the text the folder holds now, as `checkpoint check` stamps it."""
+    return checkpoint.read_checkpoint(shape).digest[:12]
+
+
+def keys_of_earlier_yeses(filed, checked):
+    """{ticket: key} of every other yes, the latest winning."""
+    groups = sorted((group for name, group in filed.items() if name != checked),
+                    key=lambda group: group.get("started", ""))
+    return {ticket: key for group in groups for ticket, key in group["keys"].items()}
+
+
+def keys_of(filed, checked):
+    return filed.get(checked, {}).get("keys", {})
+
+
+# check
+
+def yes_problem(shape):
+    """Why the text the folder holds has no logged yes, or None."""
+    raw = checkpoint.read(os.path.join(shape.path, "stamp.json"))
+    if raw is None:
+        return "no stamp: run check first"
+    stamp = checkpoint.read_json("stamp.json", raw)
+    if not all(isinstance(stamp.get(field), str) for field in ("hash", "checked")):
+        raise Unreadable("stamp.json: hash and checked are not all strings")
+    digest = checkpoint.read_checkpoint(shape).digest
+    if stamp["hash"] != digest or stamp["checked"] != digest[:12]:
+        return "text changed since the stamp"
+    path = os.path.join(shape.root, ".pstack-rails", "checkpoints.tsv")
+    lines = (checkpoint.read(path) or b"").decode(errors="replace").split("\n")
+    if lines[0] and lines[0].rstrip("\r") != checkpoint.LOG_HEADER:
+        raise Unreadable(f"{path} has another header")
+    columns = checkpoint.LOG_HEADER.split("\t")
+    answers = [cells[columns.index("answer")] for cells in (line.rstrip("\r").split("\t") for line in lines[1:])
+               if len(cells) == len(columns) and cells[columns.index("checked")] == stamp["checked"]]
+    return None if answers[-1:] == ["yes"] else f"no logged yes for {stamp['checked']}"
+
+
+def facts_findings(shape, facts, plan):
+    if facts is None:
+        return ["no facts.md"]
+    found = []
+    container = facts.fields.get("Container", "")
+    if not container:
+        found.append("no Container line")
+    elif re.match(r"new(?:\s|$)", container) and not new_container(facts):
+        found.append('Container: new needs a name, as in Container: new "Sync"')
+    if not facts.fields.get("Cost row"):
+        found.append("no Cost row line")
+    else:
+        refused = cost_flags(facts.fields["Cost row"])[1]
+        found += [f"Cost row: {refused}"] if refused else []
+    found += [f"no {name}" for name in ("North star", "Big picture") if name not in facts.sections]
+    planned = [ticket["key"] for ticket in plan["tickets"]] if plan else []
+    found += [f"ticket {name} has no entry in facts.md" for name in planned if not facts.entry(name)]
+
+    filed = read_filed(shape)
+    earlier = keys_of_earlier_yeses(filed, current(shape)) if filed else {}
+    seen = set()
+    for entry in facts.entries:
+        name = entry.name
+        if name in seen:
+            found.append(f"ticket {name}: two entries")
+        seen.add(name)
+        if name == CONTAINER:
+            found.append(f"ticket {name}: the name is reserved")
+        if entry.kind == "none":
+            continue
+        if not entry.title:
+            found.append(f"ticket {name}: no title")
+        if entry.kind not in KINDS:
+            found.append(f"ticket {name}: File is not one of {', '.join(KINDS)}")
+        if not entry.fields.get("Criterion"):
+            found.append(f"ticket {name}: no Criterion")
+        found += [f"ticket {name}: no {part}" for part in PARTS if part not in entry.parts]
+        if name in earlier and not entry.key:
+            found.append(f'ticket {name} was filed as {earlier[name]} under an earlier yes: '
+                         f'give it "Key: {earlier[name]}", or another name')
+    if new_container(facts) and CONTAINER in earlier:
+        found.append(f'the container was created as {earlier[CONTAINER]} under an earlier yes: '
+                     f'write "Container: {earlier[CONTAINER]}"')
+    return found
+
+
+def to_file(facts):
+    return [entry for entry in facts.entries if entry.kind in FILE_KINDS]
+
+
+def filing_order(shape, facts, plan):
+    """The entries, a blocker or parent before what waits for it, else in the plan's order and then facts.md's, and
+    the human QA pass last."""
+    planned = [facts.entry(ticket["key"]) for ticket in plan["tickets"]] if plan else []
+    entries = [entry for entry in dict.fromkeys([*planned, *facts.entries]) if entry]
+    filed = read_filed(shape)
+    known = {**keys_of_earlier_yeses(filed, None)}
+    # A blocker is named by its label, or by the tracker key it has.
+    names = {key: name for name, key in known.items()}
+    names.update({entry.key: entry.name for entry in entries if entry.key})
+    names.update({entry.name: entry.name for entry in entries})
+    waits = {entry.name: [entry.fields.get("Parent")] for entry in entries}
+    for entry in entries:
+        if not plan:
+            waits[entry.name] += entry.blockers
+    for ticket in plan["tickets"] if plan else []:
+        waits.setdefault(ticket["key"], []).extend(blocker["key"] for blocker in ticket.get("blockedBy", []))
+    waits = {name: {names[on] for on in found if on in names} for name, found in waits.items()}
+    order, placed, left = [], set(), list(entries)
+    while left:
+        ready = next((entry for entry in left if waits[entry.name] <= placed), None)
+        if ready is None:
+            raise Unreadable(f"cycle in the blockers among: {', '.join(entry.name for entry in left)}")
+        left.remove(ready)
+        placed.add(ready.name)
+        order.append(ready)
+    return sorted(order, key=lambda entry: entry.kind == "pass")
+
+
+def checked_facts(shape, yes):
+    """(findings, the facts, the plan)."""
+    facts, plan = read_facts(shape), read_plan(shape)
+    found = []
+    if yes:
+        problem = yes_problem(shape)
+        found += [problem] if problem else []
+    found += facts_findings(shape, facts, plan)
+    if yes and facts is not None and not to_file(facts):
+        found.append("no ticket to file")
+    if facts is not None:
+        filing_order(shape, facts, plan)  # a cycle is told before the checkpoint, not at filing
+    return found, facts, plan
+
+
+def report_findings(found):
+    print("\n".join(["findings:", *(f"  {finding}" for finding in found)]))
+    return 1
+
+
+def check(shape, args):
+    found, facts, plan = checked_facts(shape, args.yes)
+    if found:
+        return report_findings(found)
+    print("findings: none")
+    if args.yes:
+        keys = keys_of(read_filed(shape), current(shape))
+        names = [entry.name for entry in filing_order(shape, facts, plan) if entry.kind in FILE_KINDS]
+        missing = [name for name in names if name not in keys]
+        print(f"filed: {len(names) - len(missing)} of {len(names)}\nmissing: {', '.join(missing) or 'none'}")
+    return 0
+
+
+# start and key
+
+def run_script(shape, name, *args):
+    return subprocess.run([sys.executable, os.path.join(HERE, name), *args], cwd=shape.root, stdin=subprocess.DEVNULL,
+                          capture_output=True, text=True, errors="replace")
+
+
+def record(shape, facts):
+    """Record the cost row, then save. Raises Refused when the save fails."""
+    flags, refused = cost_flags(facts.fields.get("Cost row", ""))
+    if flags is not None:
+        done = run_script(shape, "session-cost", "--append", *flags)
+        refused = done.stderr.strip().removeprefix("session-cost: ") if done.returncode else None
+    if refused:
+        print(f"shape-filing: the cost row is not recorded: {refused}", file=sys.stderr)
+    done = run_script(shape, "shape-save", os.path.join(shape.root, ".pstack-rails", "shapes", shape.slug))
+    if done.returncode:
+        said = done.stderr.strip()
+        print("\n".join(said.split("\n")[-40:]), file=sys.stderr)
+        raise Refused(said.rsplit("shape-save: ", 1)[-1])
+
+
+def work_lines(shape, facts, plan, filed, checked, resumed):
+    keys = keys_of(filed, checked)
+    lines = []
+    name = new_container(facts)
+    if name and CONTAINER in keys:
+        lines.append(f"done {CONTAINER}: {keys[CONTAINER]}")
+    elif name:
+        lines.append(f"{'find, then create' if resumed else 'create'} {CONTAINER}: {name}")
+    for entry in filing_order(shape, facts, plan):
+        if entry.kind not in FILE_KINDS:
+            continue
+        if entry.name in keys:
+            lines.append(f"done {entry.name}: {keys[entry.name]}")
+        elif entry.key:
+            lines.append(f"update {entry.key} ({entry.name}): {entry.title}")
+        else:
+            verb = "find, then create" if resumed or entry.kind == "pass" else "create"
+            lines.append(f"{verb} {entry.name}: {entry.title}")
+    if plan and facts.fields["Container"].lower() != "none":
+        lines.append("description: write it whole, after the tickets")
+    lines.append(f"started: {min(group['started'] for group in filed.values() if 'started' in group)}")
+    return lines
+
+
+def start(shape, args):
+    found, facts, plan = checked_facts(shape, True)
+    if found:
+        return report_findings(found)
+    checked, filed = current(shape), read_filed(shape)
+    resumed = any("started" in group for group in filed.values())
+    group = filed.setdefault(checked, {"keys": {}})
+    if "started" not in group:
+        group["started"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        write_filed(shape, filed)
+    try:
+        record(shape, facts)
+    except Refused as problem:
+        raise Refused(f"the start is saved in the folder and not on origin, so create no ticket: {problem}")
+    print("\n".join(work_lines(shape, facts, plan, filed, checked, resumed)))
+    return 0
+
+
+def key_refusal(facts, group, ticket, key):
+    """Why `key` cannot be saved for `ticket`, or None."""
+    if not key or any(char in key for char in "\t\r\n"):
+        return "the key is blank or holds a tab or a newline"
+    entry = facts.entry(ticket)
+    if ticket == CONTAINER:
+        if not new_container(facts):
+            return "facts.md has no container to create"
+    elif not entry or entry.kind not in FILE_KINDS:
+        return f"facts.md has no ticket {ticket} to file"
+    own = group["keys"].get(ticket) or (entry.key if entry else None)
+    if own and own != key:
+        return f"ticket {ticket} already has the key {own}"
+    others = {**{other.key: other.name for other in facts.entries if other.key},
+              **{saved: name for name, saved in group["keys"].items()}}
+    if others.get(key, ticket) != ticket:
+        return f"the key {key} is that of ticket {others[key]}"
+    return None
+
+
+def key(shape, args):
+    problem = yes_problem(shape)
+    if problem:
+        raise Refused(problem)
+    facts = read_facts(shape)
+    if facts is None:
+        raise Refused("no facts.md")
+    filed = read_filed(shape)
+    group = filed.get(current(shape), {})
+    if "started" not in group:
+        raise Refused("this yes has no start: run shape-filing start first")
+    ticket, value = args.ticket, args.key.strip(" ")
+    refused = key_refusal(facts, group, ticket, value)
+    if refused:
+        raise Refused(refused)
+    group["keys"][ticket] = value
+    write_filed(shape, filed)
+    print(f"filed {ticket} as {value}", flush=True)
+    try:
+        record(shape, facts)
+    except Refused as problem:
+        raise Refused(f"{ticket} is saved in the folder and not on origin: {problem}")
+    return 0
+
+
+def plan(shape, args):
+    data = read_plan(shape)
+    if data is None:
+        raise Unreadable(f"no plan.json in {shape.path}")
+    facts, filed = read_facts(shape), read_filed(shape)
+    checked = current(shape) if filed else None
+    keys = keys_of_earlier_yeses(filed, checked)
+    keys.update({entry.name: entry.key for entry in (facts.entries if facts else []) if entry.key})
+    keys.update(keys_of(filed, checked))
+    for ticket in data["tickets"]:
+        for row in (ticket, *ticket.get("blockedBy", [])):
+            row["key"] = keys.get(row["key"], row["key"])
+    print(json.dumps(data, indent=1))
+    return 0
+
+
+def parse_args(argv):
+    parser = Parser(prog="shape-filing")
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name, command in (("check", check), ("start", start), ("key", key), ("plan", plan)):
+        added = commands.add_parser(name)
+        added.set_defaults(run=command)
+        added.add_argument("folder")
+        if name == "check":
+            added.add_argument("--yes", action="store_true")
+        if name == "key":
+            added.add_argument("ticket")
+            added.add_argument("key")
+    return parser.parse_args(argv)
+
+
+def main(argv):
+    sys.stdout.reconfigure(errors="backslashreplace")
+    try:
+        args = parse_args(argv)
+        return args.run(checkpoint.shape_folder(args.folder), args)
+    except Refused as problem:
+        print(f"shape-filing: {problem}", file=sys.stderr)
+        return 1
+    except (Unreadable, checkpoint.Unreadable, OSError) as problem:
+        print(f"shape-filing: {problem}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,21 @@
+{"criteria": [
+  {"id": "C1", "measure": "Minutes from a roster change in the records system to the copy in our store",
+   "guardrail": "No student appears twice or is lost"},
+  {"id": "C2", "measure": "Minutes an operator needs to tell whether the last run worked",
+   "guardrail": "The status page shows no student data"}],
+ "tickets": [
+  {"key": "A", "title": "Roster record and store port", "kind": "contracts", "criterion": "C1",
+   "stub": false, "ready": false, "blockedBy": []},
+  {"key": "B", "title": "Read the source roster page by page", "kind": "core", "criterion": "C1",
+   "stub": false, "ready": false,
+   "blockedBy": [{"key": "A", "artifact": "the RosterRecord type"}]},
+  {"key": "C", "title": "Apply a batch of roster changes once", "kind": "core", "criterion": "C1",
+   "stub": false, "ready": false,
+   "blockedBy": [{"key": "A", "artifact": "the RosterStore port and its fake"}]},
+  {"key": "D", "title": "Sync the roster every 15 minutes", "kind": "feature", "criterion": "C1",
+   "stub": false, "ready": false,
+   "blockedBy": [{"key": "B", "artifact": "readRosterPages"}, {"key": "C", "artifact": "applyBatch"}]},
+  {"key": "E", "title": "Show the last sync run to an operator", "kind": "feature", "criterion": "C2",
+   "stub": false, "ready": false,
+   "blockedBy": [{"key": "A", "artifact": "the RunResult type and the store's lastRun"}]}
+]}
