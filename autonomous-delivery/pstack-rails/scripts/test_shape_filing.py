@@ -653,6 +653,13 @@ def a_later_yes_updates_what_an_earlier_one_filed(base):
         'the container was created as FIX-P under an earlier yes: write "Container: FIX-P"')
     # A is written in full again, B to E stay as they are, and F is new.
     facts = facts.replace('Container: new "Roster sync"', "Container: FIX-P")
+    # An entry named by the tracker key it was filed under, as a plan rebuilt from the tracker names it.
+    named = facts.split("## Tickets")[0].replace('Container: new "Roster sync"', "Container: FIX-P")
+    write(world.root, f"{FOLDER}/facts.md", named + "## Tickets\n\n" + entry_of(facts, "B").replace("### B: ", "### FIX-3: "))
+    os.rename(os.path.join(world.root, FOLDER, "plan.json"), os.path.join(base, "plan.json"))
+    restamp(world.root)
+    problems += findings(world.run("start"), 'ticket FIX-3 is in the tracker: give it "Key: FIX-3"')
+    os.rename(os.path.join(base, "plan.json"), os.path.join(world.root, FOLDER, "plan.json"))
     facts = facts.replace("File: full", "File: full\nKey: FIX-2", 1)
     head, rest = facts.split("\n### B: ", 1)
     rest = ("\n### B: " + rest).replace("File: full", "File: none")

@@ -53,15 +53,16 @@ or `next-wave`: the planning session owns the plan.
 | Line | Do |
 | --- | --- |
 | `create container: <name>` | Create the container with an empty description. Its ticket name is `container` |
+| `find, then create container: <name>` | List the containers. One with exactly that name is it. Else create it |
 | `create <ticket>: <title>` | Create the ticket. No search for it first |
 | `find, then create <ticket>: <title>` | List the container's tickets, or with no container the team's, open and closed, once. One with exactly that title, created since `started:`, whose key `filed.json` does not already hold, is this ticket: set what it lacks. Else create it |
 | `update <KEY> (<ticket>): <title>` | Send the whole body and the fields once |
 | `done <ticket>: <KEY>` | Nothing: that ticket is filed |
 | `description: ...` | Write the container's description, after the last ticket |
 
-A `File: pass` ticket is found by its title whatever its age. When it exists,
-by that title or by `update`, read it, add the checks it lacks, keep what it
-holds and send all of it.
+A `File: pass` ticket is found by its title alone, whatever its age and
+whatever `filed.json` holds. When it exists, by that title or by `update`,
+read it, add the checks it lacks, keep what it holds and send all of it.
 
 Right after each create or update, and after a ticket you found, and before
 the next one, save its key:
@@ -70,8 +71,9 @@ the next one, save its key:
 "${CLAUDE_PLUGIN_ROOT}/scripts/shape-filing" key <folder> <ticket> <KEY>
 ```
 
-When it says the key is not on origin, go on: the next save pushes it. When it
-refuses, stop and report.
+Run each `key` in a command of its own, since a save can take half a minute:
+never batch several tickets into one script. When it says the key is not on
+origin, go on: the next save pushes it. When it refuses, stop and report.
 
 **Each ticket** is created once, with its full body. It has the seven
 sections and takes its title verbatim from `facts.md`. Goals, Non-goals and
@@ -96,8 +98,8 @@ line, the one in `filed.json`, or the one you saved; `scripts/shape-filing
 plan <folder>` prints the plan with them. A ticket you name before it has a
 key is named by its title.
 
-**Checks.** Of "Before filing", run these once for all the tickets: one search
-for duplicates (a ticket someone else made that already covers one of these
+**Checks.** Of "Before filing", run these once for all the tickets, before the
+first create: one search for duplicates (a ticket someone else made that already covers one of these
 stops that ticket, and is reported), the container is open, the assignee, and
 no human-only check in a build ticket.
 

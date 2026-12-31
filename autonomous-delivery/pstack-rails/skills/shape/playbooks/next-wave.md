@@ -68,21 +68,20 @@ ticket before the yes. A missing north star table is not a conflict.
    `scripts/graph --mermaid` prints for `plan.json` as you propose it.
    `facts.md` (`../filing.md`) has an entry for each ticket of that plan: one
    to write is `File: full`, or `stub` when its turn has not come, with `Key:`
-   when it is in the tracker, and every other is `File: none`. Its
-   `Container:` is the project's key, and its big picture text is the updated
-   one. Offer a
-   design review where `system.md`'s triggers apply. Only a design review the
-   person accepts adds a yes. Take `../levels.md`, "Showing a checkpoint":
-   the review, `scripts/session-cost --append` (`--playbook next-wave --level
-   "Next wave"`, `--target` 2 plus 2 per ticket to complete),
-   `scripts/checkpoint check`, `scripts/shape-save`, then the reply. When no
-   ticket's turn has come and nothing changes, there is no checkpoint: go to
-   step 7.
+   when it is in the tracker, and every other is `File: none`, as is a ticket
+   `create-task` is filing now. Its `Container:` is the project's key, and its
+   big picture text is the updated one. Offer a design review where
+   `system.md`'s triggers apply. Only a design review the person accepts adds a
+   yes. Take `../levels.md`, "Showing a checkpoint": the review,
+   `scripts/session-cost --append` (`--playbook next-wave --level "Next wave"`,
+   `--target` 2 plus 2 per ticket to complete), `scripts/checkpoint check`,
+   `scripts/shape-save`, then the reply. When no ticket's turn has come and
+   nothing changes, there is no checkpoint: go to step 7.
 6. Log the answer with `scripts/checkpoint log`, then `scripts/shape-save`. On
-   the yes, apply each `cancel`, `merge` and removed blocker in the tracker,
-   statuses and links only, then file the rest from the folder
-   (`../filing.md`, "Filing the tickets"). With no ticket to write, start no
-   helper. The helper completes each ticket of the wave and hands it over
+   the yes, apply each `cancel`, `merge` and removed blocker in the tracker
+   (statuses, links and `**Blocked by**` lines), then file the rest from the
+   folder (`../filing.md`, "Filing the tickets"). With no ticket to write,
+   start no helper. The helper completes each ticket of the wave and hands it over
    (`../SKILL.md`, "Handing over"): the `ready` status and the ready cue in the
    same step (such as Todo and `ready-for-dev`). A person's `setup` ticket is
    not handed over.

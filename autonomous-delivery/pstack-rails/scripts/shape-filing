@@ -31,6 +31,7 @@ written: the stamp hashes them.
   ticket <t>: File is not one of full, stub, setup, pass, none
   ticket <t>: no <Criterion|Goals|Non-goals|Acceptance criteria|Paths|Known facts>
   ticket <t> was filed as <KEY> under an earlier yes: give it "Key: <KEY>", or another name
+  ticket <KEY> is in the tracker: give it "Key: <KEY>"       its name is a key filed under an earlier yes
   the container was created as <KEY> under an earlier yes: write "Container: <KEY>"
   no ticket to file                                           only with --yes
 
@@ -332,6 +333,8 @@ def facts_findings(shape, facts, plan):
         if name in earlier and not entry.key:
             found.append(f'ticket {name} was filed as {earlier[name]} under an earlier yes: '
                          f'give it "Key: {earlier[name]}", or another name')
+        elif name in earlier.values() and not entry.key:
+            found.append(f'ticket {name} is in the tracker: give it "Key: {name}"')
     if new_container(facts) and CONTAINER in earlier:
         found.append(f'the container was created as {earlier[CONTAINER]} under an earlier yes: '
                      f'write "Container: {earlier[CONTAINER]}"')

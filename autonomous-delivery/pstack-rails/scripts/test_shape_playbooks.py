@@ -599,7 +599,8 @@ def create_task_has_a_filing_mode(base):
                  "start no explorer and no helper", "**No second yes.**", "Never start `shape` or `next-wave`",
                  "Each ticket** is created once", "with its full body", "body, labels, status, assignee, container and blockers",
                  "key <folder> <ticket> <KEY>", "write it once, whole", "after the last ticket",
-                 "ask only for status, labels and blockers")
+                 "ask only for status, labels and blockers", "`find, then create container: <name>`",
+                 "found by its title alone", "before the first create", "Run each `key` in a command of its own")
 
 
 def the_config_template_has_the_filing_line(base):

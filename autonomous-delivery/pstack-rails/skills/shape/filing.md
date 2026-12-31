@@ -49,6 +49,8 @@ Criterion: <C1, or none and why>
   ticket of the plan, and one for each ticket the plan leaves out: the human QA
   pass, a sub-task (with a `Parent: <ticket>` line) and the ticket of a
   playbook that has no plan.
+- The `pass` entry takes the title `create-task` gives the pass ticket ("The
+  pass ticket"), or the title of the one that exists, so that it is found.
 - With `plan.json` the blockers come from the plan. Without it, each is a line
   `**Blocked by** <KEY>: <artifact>` under Known facts.
 - **Paths** are read on current `main` by this session before it writes them.
@@ -57,7 +59,8 @@ Criterion: <C1, or none and why>
 - What the ticket needs and nobody can tell from its title goes in Known
   facts: contracts, values, limits, tables, decisions and gates.
 - A name filed under an earlier yes is never given to another ticket. A ticket
-  that is already in the tracker carries `Key:`, or is `File: none`.
+  that is already in the tracker carries `Key:`, or is `File: none`, also when
+  its name is its tracker key.
 - `plan.json` keeps its labels after filing: `filed.json` holds their keys, and
   `scripts/shape-filing plan <folder>` prints the plan with them.
 - After the yes the facts are not edited. A change to a commitment is a new
@@ -92,8 +95,9 @@ After a logged `yes` and the `scripts/shape-save` that follows it:
 5. Finished or not, take the playbook's last step: `scripts/session-cost
    --append` with the flags of `Cost row:`, then `scripts/shape-save`, then
    land the shape's files (`SKILL.md`, "Landing the shape"). The keys, the
-   answer and the cost reach `main`, also after a run that stopped halfway, and
-   a later session goes on from the folder there.
+   answer and the cost reach `main`, also after a run that stopped halfway. A
+   later session goes on from the folder there, on `shape/<slug>` made again
+   from `origin/main`, just fetched.
 
 In the brief, `<root>` is the workspace root, `<slug>` the shape's, `<pstack>`
 the pstack folder session start names, `<plugin>` the plugin folder `SKILL.md`
