@@ -160,7 +160,7 @@ To remove it, or to switch delivery systems: `/pstack-rails:teardown`, then
 | `scripts/test_shape_playbooks.py` | Fails when a `shape` playbook names other diagrams than `scripts/checkpoint` wants, or its template or review brief stops passing `check` or the `Agent` guard |
 | `scripts/session-cost`, `scripts/test_session_cost.py` | Prices a session from its transcript, helpers included; `--append` writes its row to `.pstack-rails/costs.tsv` |
 | `scripts/shape-link`, `scripts/test_shape_link.py` | Prints the link that opens a cloud session on claude.ai with a shape ready to send, its repos and its environment picked |
-| `scripts/shape-save`, `scripts/test_shape_save.py` | Commits a shape folder and the two logs, merges new rows of `main` into them, runs the workspace's `scripts/check` and pushes; refuses `main` |
+| `scripts/shape-save`, `scripts/test_shape_save.py` | Commits a shape folder and the two logs, merges `main` when it changed one of them, runs the workspace's `scripts/check` and pushes; refuses `main` |
 | `scripts/decide` | Appends a row to the decision log |
 | `scripts/review-verdict`, `scripts/test_review_verdict.py` | Records a review verdict with the change's patch-id; `check` says whether it still stands |
 | `scripts/contracts-match`, `scripts/test_contracts_match.py` | Picks blast-radius or normal review from `test-tiers.json` `contracts` and the changed files |
