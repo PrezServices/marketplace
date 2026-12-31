@@ -589,6 +589,54 @@ def a_branch_made_again_from_main_saves_over_the_landed_one(base):
     return problems + lands_cleanly(world, "shape/a", (folder_of("a"), CHECKPOINTS, COSTS))
 
 
+def a_row_that_main_replaced_after_the_landing_does_not_block(base):
+    world = World(base)
+    root = world.clone()
+    world.shape(root)
+    problems = saved(save(root))
+    world.squash_land("shape/a")
+    world.move_main({COSTS: f"{COST_HEADER}\n{cost_row('session-a', '2.00')}\n"})
+    shutil.rmtree(root)
+    root = world.clone()
+    add_cost(root, "session-later", "1.00")
+    problems += saved(save(root))
+    want = [cost_row("session-a", "2.00"), cost_row("session-later", "1.00")]
+    if on_origin(world, "shape/a", COSTS) != want:
+        problems.append(f"costs: {on_origin(world, 'shape/a', COSTS)}")
+    return problems + lands_cleanly(world, "shape/a", (folder_of("a"), CHECKPOINTS, COSTS))
+
+
+def a_shallow_clone_without_the_landed_history_is_told_to_unshallow(base):
+    world = World(base)
+    root = world.clone()
+    world.shape(root)
+    problems = saved(save(root))
+    world.squash_land("shape/a")
+    for number in range(60):
+        git("commit", "-q", "--allow-empty", "-m", f"main moves {number}", cwd=world.seed)
+    git("push", "-q", "origin", "main", cwd=world.seed)
+    shallow = os.path.join(base, "shallow")
+    git("clone", "-q", "--depth", "50", "file://" + world.origin, shallow)
+    git("switch", "-q", "-c", "shape/a", cwd=shallow)
+    write(shallow, f"{folder_of('a')}/checkpoint.md", "Next wave: a\n")
+    add_checkpoint(shallow, "a", "no")
+    add_cost(shallow, "session-later", "1.00")
+    before = git("rev-parse", "HEAD", cwd=shallow), world.tip("shape/a")
+    done = save(shallow)
+    problems += refused(done, 1, "git fetch --unshallow origin")
+    if "merge origin/" in done.stderr:
+        problems.append(f"it says to merge: {done.stderr!r}")
+    if (git("rev-parse", "HEAD", cwd=shallow), world.tip("shape/a")) != before:
+        problems.append("it committed or pushed")
+    git("fetch", "-q", "--unshallow", "origin", cwd=shallow)
+    problems += saved(save(shallow))
+    for path, want in ((CHECKPOINTS, [checkpoint_row("a"), checkpoint_row("a", "no")]),
+                       (COSTS, [cost_row("session-a", "1.00"), cost_row("session-later", "1.00")])):
+        if on_origin(world, "shape/a", path) != want:
+            problems.append(f"{path} has {on_origin(world, 'shape/a', path)}")
+    return problems + lands_cleanly(world, "shape/a", (folder_of("a"), CHECKPOINTS, COSTS))
+
+
 def a_waiting_version_on_origin_is_never_lost(base):
     """origin's branch holds, after the landing, a checkpoint or a row that the new clone never had."""
     problems = []
@@ -596,7 +644,8 @@ def a_waiting_version_on_origin_is_never_lost(base):
             lambda root: write(root, f"{folder_of('a')}/checkpoint.md", "Change: waiting\n"),
             lambda root: add_checkpoint(root, "a", "changes"),
             lambda root: add_cost(root, "session-waiting", "1.00"),
-            lambda root: commit(root, {"notes": "other work\n"}))):
+            lambda root: commit(root, {"notes": "other work\n"}),
+            lambda root: add_cost(root, "session-a", "5.00"))):
         world = World(os.path.join(base, str(number)))
         root = world.clone()
         world.shape(root)
@@ -868,6 +917,8 @@ CASES = [
     logs_copied_to_a_new_branch_keep_mains_rows,
     a_branch_made_again_from_main_saves_over_the_landed_one,
     a_waiting_version_on_origin_is_never_lost,
+    a_row_that_main_replaced_after_the_landing_does_not_block,
+    a_shallow_clone_without_the_landed_history_is_told_to_unshallow,
     a_folder_that_only_main_changed_is_merged_too,
     a_landed_shape_has_nothing_to_save,
     a_file_of_the_folder_that_git_ignores_is_refused,

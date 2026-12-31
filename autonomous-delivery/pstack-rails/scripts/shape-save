@@ -203,21 +203,32 @@ def had_folder(git, rev, folder):
     return any(tree(git, at, folder) == wanted for at in ["HEAD", *changes])
 
 
-def nothing_new(git, slug, tip):
-    """Whether origin's branch, at `tip`, holds nothing this clone lacks: since their merge base it changed only the
-    shape's files, HEAD has had its folder, and HEAD has the rows it added."""
-    found = git.run("merge-base", tip, "HEAD")
+def held_rows(git, path):
+    """Every row that the log at `path` holds or has held in HEAD."""
+    changes = git.out("rev-list", "--full-history", "HEAD", "--", literal(path)).split()
+    return {row for at in ["HEAD", *changes] for row in rows(git.blob(at, path))}
+
+
+def fork_point(git, rev, branch):
+    """The merge base of HEAD and `rev`, a commit of origin's `branch`."""
+    found = git.run("merge-base", rev, "HEAD")
     if found.returncode:
-        return False
-    fork = found.stdout.decode().strip()
+        raise Refused(f"no merge base with origin/{branch}: fetch more history (git fetch --unshallow origin) and run "
+                      "again")
+    return found.stdout.decode().strip()
+
+
+def nothing_new(git, slug, branch, tip):
+    """Whether origin's `branch`, at `tip`, holds nothing this clone lacks: since their merge base it changed only the
+    shape's files, HEAD has had its folder, and HEAD has had each row it added."""
+    fork = fork_point(git, tip, branch)
     folder, prefix = folder_of(slug), git.out("rev-parse", "--show-prefix")
     changed = git.out("diff", "--no-relative", "--no-renames", "--name-only", "-z", fork, tip).split("\0")
     logs = {prefix + path for path in LOGS}
     if any(path and path not in logs and not path.startswith(f"{prefix}{folder}/") for path in changed):
         return False
-    return had_folder(git, tip, folder) and not any(
-        lacked(rows(git.blob("HEAD", path)), added(rows(git.blob(fork, path)), rows(git.blob(tip, path))), key)
-        for path, (_, key) in LOGS.items())
+    return had_folder(git, tip, folder) and all(
+        set(added(rows(git.blob(fork, path)), rows(git.blob(tip, path)))) <= held_rows(git, path) for path in LOGS)
 
 
 def refuse_ignored(git, slug):
@@ -265,14 +276,6 @@ def record_merge(git, branch, tip):
 
 def ahead(git, base):
     return git.out("rev-list", "--count", f"refs/remotes/origin/{base}..HEAD") != "0"
-
-
-def fork_point(git, base):
-    found = git.run("merge-base", f"refs/remotes/origin/{base}", "HEAD")
-    if found.returncode:
-        raise Refused(f"no merge base with origin/{base}: fetch more history (git fetch --unshallow origin) and run "
-                      "again")
-    return found.stdout.decode().strip()
 
 
 def merged_log(git, fork, base, path):
@@ -350,7 +353,7 @@ def save(folder):
     tip = origin_tip(git, branch)
     # Decided before the commit, so that a refusal leaves no commit behind.
     behind = tip is not None and git.run("merge-base", "--is-ancestor", tip, "HEAD").returncode != 0
-    if behind and not nothing_new(git, shape.slug, tip):
+    if behind and not nothing_new(git, shape.slug, branch, tip):
         raise Refused(f"origin's {branch} has commits this clone lacks: merge origin/{branch} and run again")
     for path, (header, _) in LOGS.items():
         check_header(checkpoint.read(os.path.join(git.root, path)), header, path)
@@ -362,7 +365,7 @@ def save(folder):
     nothing = f"nothing to save on {branch}"
     if not ahead(git, base):
         return nothing
-    fork = fork_point(git, base)
+    fork = fork_point(git, f"refs/remotes/origin/{base}", base)
     if landed(git, shape.slug, fork, base):
         return nothing
     merge_base_branch(git, branch, base, shape.slug, fork)

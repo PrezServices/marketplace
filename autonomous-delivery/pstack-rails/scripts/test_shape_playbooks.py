@@ -180,13 +180,25 @@ def the_branch_is_made_before_a_file_is_written(base):
     return problems
 
 
+def the_branch_comes_before_a_playbook_writes_plan_json(base):
+    branch = "on the shape's own branch first (`../levels.md`, \"Showing a checkpoint\")"
+    problems = []
+    for playbook, writes in (("next-wave.md", "in `plan.json` in the project's shape folder"),
+                             ("system.md", "Write `plan.json`")):
+        text = flat(read(PLAYBOOKS, playbook))
+        step = text[text.index(writes):].split("`scripts/graph`")[0] if writes in text else ""
+        if branch not in step:
+            problems.append(f"{playbook}: the step that writes plan.json does not name the branch before the graph")
+    return problems
+
+
 def the_folder_is_checked_against_the_reply_before_the_log(base):
     """A clone of main holds the previous checkpoint and its stamp, which `log` accepts."""
     text = section("levels.md", "Showing a checkpoint")
     log = "`scripts/checkpoint log <folder>"
     answer = text.split("**On the answer**")[-1].split(log)[0]
-    return holds(answer, "`scripts/checkpoint hash <folder>`", "the first 12 characters", "`Checked:` line of your reply",
-                 "read it back first")
+    return holds(answer, "`scripts/checkpoint hash <folder>`", "the first 12 characters",
+                 "`Checked:` line of your reply", "read it back first")
 
 
 def shape_keeps_and_lands_its_own_files(base):
@@ -198,9 +210,9 @@ def shape_keeps_and_lands_its_own_files(base):
                       "`.pstack-rails/costs.tsv`", "**Delivery**", "from `origin/main`, just fetched",
                       "puts back the rows of `main`", "saves on the same branch",
                       "A run that ends with neither a hand-over nor a logged `no` lands nothing")
-    problems += [f"{name} lands without a hand-over or a logged `no`" for name in ("question.md", "next-wave.md")
-                 if "After a hand-over or a logged `no`, then land the shape's files"
-                 not in flat(read(PLAYBOOKS, name))]
+    landing = "After a hand-over or a logged `no`, then land the shape's files"
+    problems += [f"{name} lands without a hand-over or a logged `no`"
+                 for name in ("question.md", "next-wave.md", "system.md") if landing not in flat(read(PLAYBOOKS, name))]
     return problems + holds(section("SKILL.md", "Anti-patterns"), "other than the shape's own files",
                             "A checkpoint shown before `scripts/shape-save` pushed it")
 
@@ -472,6 +484,7 @@ CASES = [
     every_playbook_takes_the_steps,
     a_checkpoint_is_pushed_before_it_waits,
     the_branch_is_made_before_a_file_is_written,
+    the_branch_comes_before_a_playbook_writes_plan_json,
     the_folder_is_checked_against_the_reply_before_the_log,
     shape_keeps_and_lands_its_own_files,
     a_cloud_config_answers_with_the_link,

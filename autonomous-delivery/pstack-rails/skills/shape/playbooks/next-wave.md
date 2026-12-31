@@ -41,7 +41,8 @@ ticket before the yes. A missing north star table is not a conflict.
    longer routine.
 2. **Rebuild the open plan from the tracker**: every open ticket and stub of
    the project, and its blockers with their artifacts, as `../plan.md`
-   shows, in `plan.json` in the project's shape folder. Run `scripts/graph`
+   shows, in `plan.json` in the project's shape folder, on the shape's own
+   branch first (`../levels.md`, "Showing a checkpoint"). Run `scripts/graph`
    and `scripts/shape-check`.
 3. **Find the stubs whose turn has come**: those whose blockers are all
    done. Reassess each one against the code that exists now, and give it one
