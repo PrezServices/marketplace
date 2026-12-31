@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Usage: shape-save <folder>
+       shape-save --cost
 <folder> is a shape folder, <root>/.pstack-rails/shapes/<slug>/. Puts the shape on origin, on the current branch:
 
   1. commits <folder>, .pstack-rails/checkpoints.tsv and .pstack-rails/costs.tsv, and nothing else. A log that
@@ -16,14 +17,30 @@ It refuses main, or the branch origin/HEAD names; an origin branch that holds wh
 or .json file of <folder> that git ignores. It prints `saved <slug> on <branch> at <sha>` or
 `nothing to save on <branch>`.
 
+--cost is for a shape run that ends with neither a hand-over nor a logged `no`: it puts this session's cost on origin,
+and nothing else, on the branch shape/cost-<session id>. It runs from any branch and leaves HEAD, the index and the
+work tree as they are. <root> is where `session-cost --append` writes: the nearest folder here or above with a
+.pstack-rails, read through its link.
+
+  1. takes main's .pstack-rails/costs.tsv, plus the work tree's rows of sessions main lacks, plus the work tree's row
+     of this session, which replaces main's
+  2. stops at `nothing to save` when main already has those rows
+  3. commits that file alone in a temporary worktree of main, records origin's tip of the branch as merged when it
+     has one, runs <root>/scripts/check there, and pushes, with the hooks on and never forced
+
+It refuses an origin branch that holds what the push would drop: another changed file, or a row of a session the new
+ledger lacks. It prints `saved the cost on shape/cost-<session id> at <sha>` or `nothing to save: main has the cost`.
+
 Exit: 0 saved, or nothing to save; 1 refused, for a reason the session fixes; 2 a bad argument or something it
 cannot read. On 1 and 2 `shape-save: <reason>` is on stderr.
 """
 import argparse
+import contextlib
 import os
 import re
 import subprocess
 import sys
+import tempfile
 from collections import Counter
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
@@ -41,11 +58,13 @@ def load(name):
 
 checkpoint, session_cost = load("checkpoint"), load("session-cost")
 
+COSTS = ".pstack-rails/costs.tsv"
 # {log: (its header, the column that names a row, or None when every row stays)}
 LOGS = {
     ".pstack-rails/checkpoints.tsv": (checkpoint.LOG_HEADER, None),
-    ".pstack-rails/costs.tsv": (session_cost.LEDGER_HEADER, 1),
+    COSTS: (session_cost.LEDGER_HEADER, 1),
 }
+SESSION_ID = re.compile(r"[A-Za-z0-9_-]+")
 GIT_REPO_VARIABLES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY")
 USERINFO = re.compile(r"://[^/\s]*@")
 
@@ -152,17 +171,31 @@ def merge_log(fork, base, ours, key=None):
     return b"".join(line + b"\n" for line in (header, *merged))
 
 
+def with_own_rows(log, work, key, session):
+    """`log` plus the rows of `work` that it lacks. Of a session that both have, `log`'s row stays, unless it is
+    `session`'s. Every other row of `log` keeps its bytes and place."""
+    own = added(rows(log), rows(work))
+    if key is not None:
+        own = [row for row in own if row_name(row, key) == [session] or lacked(rows(log), [row], key)]
+    return merge_log(log, log, b"\n".join([(log or work).split(b"\n")[0], *own]), key)
+
+
 def check_header(log, header, where):
     if log and log.split(b"\n")[0].rstrip(b"\r") != header.encode():
         raise Unreadable(f"{where} has another header")
 
 
-def current_branch(git, slug):
-    """(the current branch, the branch that shapes land on)."""
+def base_branch(git):
+    """The branch that shapes land on."""
     if git.run("rev-parse", "--is-inside-work-tree").stdout.strip() != b"true":
         raise Unreadable(f"{git.root} is not in a git work tree")
     named = git.run("symbolic-ref", "-q", "refs/remotes/origin/HEAD")
-    base = named.stdout.decode(errors="surrogateescape").strip().removeprefix("refs/remotes/origin/") or "main"
+    return named.stdout.decode(errors="surrogateescape").strip().removeprefix("refs/remotes/origin/") or "main"
+
+
+def current_branch(git, slug):
+    """(the current branch, the branch that shapes land on)."""
+    base = base_branch(git)
     make = f"make a branch shape/{slug} from origin/{base}, just fetched"
     head = git.run("symbolic-ref", "-q", "HEAD")
     if head.returncode:
@@ -218,14 +251,19 @@ def fork_point(git, rev, branch):
     return found.stdout.decode().strip()
 
 
+def changed_paths(git, old, new):
+    """The paths, from the repo's top, that differ between two commits."""
+    listed = git.out("diff", "--no-relative", "--no-renames", "--name-only", "-z", old, new).split("\0")
+    return [path for path in listed if path]
+
+
 def nothing_new(git, slug, branch, tip):
     """Whether origin's `branch`, at `tip`, holds nothing this clone lacks: since their merge base it changed only the
     shape's files, HEAD has had its folder, and HEAD has had each row it added."""
     fork = fork_point(git, tip, branch)
     folder, prefix = folder_of(slug), git.out("rev-parse", "--show-prefix")
-    changed = git.out("diff", "--no-relative", "--no-renames", "--name-only", "-z", fork, tip).split("\0")
     logs = {prefix + path for path in LOGS}
-    if any(path and path not in logs and not path.startswith(f"{prefix}{folder}/") for path in changed):
+    if any(path not in logs and not path.startswith(f"{prefix}{folder}/") for path in changed_paths(git, fork, tip)):
         return False
     return had_folder(git, tip, folder) and all(
         set(added(rows(git.blob(fork, path)), rows(git.blob(tip, path)))) <= held_rows(git, path) for path in LOGS)
@@ -255,11 +293,8 @@ def restore_rows(git):
         head, work = git.blob("HEAD", path), checkpoint.read(full)
         if not lacked(rows(work), rows(head), key):
             continue
-        own = added(rows(head), rows(work))
-        if key is not None:
-            own = [row for row in own if row_name(row, key) == [session] or lacked(rows(head), [row], key)]
         with open(full, "wb") as handle:
-            handle.write(merge_log(head, head, b"\n".join([head.split(b"\n")[0], *own]), key))
+            handle.write(with_own_rows(head, work, key, session))
         print(f"shape-save: {path} lacked rows that HEAD has: put them back", file=sys.stderr)
 
 
@@ -339,11 +374,10 @@ def merge_base_branch(git, branch, base, slug, fork):
         raise
 
 
-def run_check(git):
+def run_check(git, kept="the commit is kept and nothing is pushed"):
     path = os.path.join(git.root, "scripts", "check")
     if not os.path.lexists(path):
         return
-    kept = "the commit is kept and nothing is pushed"
     try:
         done = subprocess.run([path], cwd=git.root, env=git.env, stdin=subprocess.DEVNULL, stdout=sys.stderr)
     except OSError as error:
@@ -385,12 +419,96 @@ def save(folder):
     return f"saved {shape.slug} on {branch} at {git.out('rev-parse', '--short', 'HEAD')}"
 
 
+@contextlib.contextmanager
+def worktree(git, rev):
+    """A Git on a temporary worktree of `rev`, at the place `git`'s root has in the repo. Removed on the way out."""
+    prefix = git.out("rev-parse", "--show-prefix")
+    with tempfile.TemporaryDirectory(prefix="shape-save-") as temporary:
+        top = os.path.join(temporary, "tree")
+        try:
+            git.out("worktree", "add", "-q", "--detach", top, rev)
+            yield Git(os.path.join(top, prefix))
+        finally:
+            git.run("worktree", "remove", "--force", top)
+
+
+def record_cost_tip(git, base, branch, tip, ledger):
+    """Make `tip`, origin's `branch`, a second parent of HEAD, which holds `ledger` on top of origin's `base`. HEAD's
+    files stay. Refused when `tip` holds what that drops."""
+    # The clone of a cloud session is shallow, and can end above the commit that `tip` started from.
+    if git.run("merge-base", tip, "HEAD").returncode and git.out("rev-parse", "--is-shallow-repository") == "true":
+        git.out("fetch", "-q", "--no-tags", "--unshallow", "origin", f"+refs/heads/{base}:refs/remotes/origin/{base}")
+    fork = fork_point(git, tip, base)
+    ledger_path = git.out("rev-parse", "--show-prefix") + COSTS
+    dropped = sorted(set(changed_paths(git, fork, tip)) & set(changed_paths(git, "HEAD", tip)) - {ledger_path})
+    old = git.blob(tip, COSTS)
+    check_header(old, LOGS[COSTS][0], f"origin/{branch}'s {COSTS}")
+    dropped += [f"the cost row {row.decode(errors='replace')!r}" for row in lacked(rows(ledger), rows(old), 1)]
+    if dropped:
+        raise Refused(f"origin's {branch} holds what this push would drop: {', '.join(dropped)}. Land that on {base} "
+                      "and run again")
+    merged = git.out("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-p", tip, "-m",
+                     f"shape: merge origin/{branch} into {branch}")
+    git.out("reset", "-q", "--soft", merged)
+
+
+def save_cost():
+    """The line to print."""
+    session = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    if not SESSION_ID.fullmatch(session):
+        raise Unreadable("CLAUDE_CODE_SESSION_ID is not set, or is no name for a branch")
+    try:
+        rails = os.path.realpath(os.path.join(session_cost.workspace_root(), ".pstack-rails"))
+    except session_cost.Unreadable:
+        raise Unreadable("no .pstack-rails folder here or above, so there is no ledger")
+    git = Git(os.path.dirname(rails))
+    base = base_branch(git)
+    header, key = LOGS[COSTS]
+    if git.out("ls-files", "-u", "--", literal(COSTS)):
+        raise Refused(f"{COSTS} has a merge conflict: settle it and run again")
+    work = checkpoint.read(os.path.join(git.root, COSTS))
+    check_header(work, header, COSTS)
+    if not any(row_name(row, key) == [session.encode()] for row in rows(work)):
+        raise Refused(f"{COSTS} has no row of this session: run session-cost --append first")
+    fetch(git, base)
+    onto = f"refs/remotes/origin/{base}"
+    theirs = git.blob(onto, COSTS)
+    check_header(theirs, header, f"origin/{base}'s {COSTS}")
+    ledger = with_own_rows(theirs, work, key, session.encode())
+    if rows(ledger) == rows(theirs):
+        return f"nothing to save: {base} has the cost"
+    branch = f"shape/cost-{session}"
+    tip = origin_tip(git, branch)
+    with worktree(git, onto) as fresh:
+        path = os.path.join(fresh.root, COSTS)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as handle:
+            handle.write(ledger)
+        fresh.out("add", "--", COSTS)
+        fresh.out("commit", "-q", "-m", f"shape: save the cost of {session}")
+        if tip:
+            same = fresh.out("rev-parse", f"{tip}^{{tree}}") == fresh.out("rev-parse", "HEAD^{tree}")
+            if same and fresh.run("merge-base", "--is-ancestor", onto, tip).returncode == 0:
+                return f"saved the cost on {branch} at {fresh.out('rev-parse', '--short', tip)}"
+            if fresh.run("merge-base", "--is-ancestor", tip, "HEAD").returncode:
+                record_cost_tip(fresh, base, branch, tip, ledger)
+        run_check(fresh, "nothing is pushed")
+        pushed = fresh.run("push", "origin", f"HEAD:refs/heads/{branch}")
+        if pushed.returncode:
+            raise Refused(f"cannot push {branch}: {said(pushed)}")
+        return f"saved the cost on {branch} at {fresh.out('rev-parse', '--short', 'HEAD')}"
+
+
 def main(argv):
     sys.stdout.reconfigure(errors="backslashreplace")
     try:
         parser = Parser(prog="shape-save")
-        parser.add_argument("folder")
-        line = save(parser.parse_args(argv).folder)
+        parser.add_argument("folder", nargs="?")
+        parser.add_argument("--cost", action="store_true")
+        args = parser.parse_args(argv)
+        if (args.folder is None) != args.cost:
+            raise Unreadable("bad arguments: give a shape folder or --cost, one of the two")
+        line = save_cost() if args.cost else save(args.folder)
     except Refused as problem:
         print(f"shape-save: {USERINFO.sub('://', str(problem))}", file=sys.stderr)
         return 1
