@@ -47,8 +47,10 @@ feature, a setting.
    A ticket filed into a shaped project is
    then added to its plan by `next-wave.md`, step 7. That asks for no second
    yes unless it stops the wave being routine.
-7. **Last**, run `scripts/session-cost --append` again, with the same flags,
-   then land the shape's files (`../SKILL.md`, "Landing the shape").
+7. **Last**, on every way out, run `scripts/session-cost --append` again, with
+   the same flags. After a hand-over or a logged `no`, then land the shape's
+   files (`../SKILL.md`, "Landing the shape"), as after a filing run that
+   stopped halfway. Every other way out lands the cost alone (same section).
 
 **Reply:** the ticket's key, what it commits to, and what was spent against
 the target.

@@ -102,7 +102,7 @@ ticket before the yes. A missing north star table is not a conflict.
 8. **Last**, on every way out, run `scripts/session-cost --append` with the
    same flags. After a hand-over or a logged `no`, then land the shape's files
    (`../SKILL.md`, "Landing the shape"), as after a filing run that stopped
-   halfway.
+   halfway. Every other way out lands the cost alone (same section).
 
 Done when the open blockers in the tracker, each open ticket's
 `**Blocked by**` list, the project description and the diagram say the same

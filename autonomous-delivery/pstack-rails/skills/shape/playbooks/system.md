@@ -166,7 +166,8 @@ stubs and writes the wave's tickets, as levels 2 and 3 say.
 Before the reply that ends the run, at whatever level it stops, run
 `scripts/session-cost --append` once more. After a hand-over or a logged `no`,
 then land the shape's files (`../SKILL.md`, "Landing the shape"), as after a
-filing run that stopped halfway.
+filing run that stopped halfway. Every other way out lands the cost alone (same
+section).
 
 **Reply:** the level reached, the links, what waits on the person, and what
 was spent against the target.

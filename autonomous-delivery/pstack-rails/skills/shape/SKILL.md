@@ -73,6 +73,7 @@ root. The other files of this skill name them by their short names.
 "${CLAUDE_PLUGIN_ROOT}/scripts/shape-check" < <folder>/plan.json
 "${CLAUDE_PLUGIN_ROOT}/scripts/shape-link" '<idea>' <owner/repo>...
 "${CLAUDE_PLUGIN_ROOT}/scripts/shape-save" <folder>
+"${CLAUDE_PLUGIN_ROOT}/scripts/shape-save" --cost
 "${CLAUDE_PLUGIN_ROOT}/scripts/shape-filing" check <folder> [--yes]
 "${CLAUDE_PLUGIN_ROOT}/scripts/shape-filing" start <folder>
 "${CLAUDE_PLUGIN_ROOT}/scripts/shape-filing" key <folder> <ticket> <key>
@@ -191,10 +192,30 @@ After the hand-over, or after a logged `no`, one PR takes the shape's files to
    nothing `main` lacks, make `shape/<slug>` again from `origin/main`, just
    fetched, also when origin still has the landed one.
 
-A run that ends with neither a hand-over nor a logged `no` lands nothing: what
-it saved stays on its branch, and its reply says what it spent. A run that
-started filing is not such a run, also when filing stopped halfway: land it, so
-that its keys, its answer and its cost reach `main` (`filing.md`).
+A run that ends with neither a hand-over nor a logged `no` lands its cost and
+nothing else. After the last cost row and, when it has a folder,
+`scripts/shape-save <folder>`, run `scripts/shape-save --cost`, and land the
+branch it names as steps 3 and 4 say: one PR, whose body names the project or
+the slug and holds what the script printed. Its folder and its checkpoint rows
+stay on the shape's branch, and its reply says what it spent.
+
+When the cost PR conflicts, run `scripts/session-cost --append` and
+`scripts/shape-save --cost` again. When it prints `nothing to save`, close the
+PR, since `main` has the cost.
+
+A checkpoint that still waits for its answer has not ended the run.
+
+A run that ends before it has a folder lands its cost alone too, with
+`scripts/session-cost --append` and `scripts/shape-save --cost`, and then puts
+back the uncommitted `.pstack-rails/costs.tsv` of the checkout, so that it stays
+clean.
+
+A session that only answered with the cloud link, or stopped because there is
+no tracker, is not a run and lands nothing.
+
+A run that started filing does not land its cost alone, also when filing
+stopped halfway. Land the shape, so that its keys, its answer and its cost
+reach `main` (`filing.md`).
 
 ## Anti-patterns
 
