@@ -51,7 +51,7 @@ explorers of its own.
 8. **Last**, on every way out, run `scripts/session-cost --append` with the
    same flags. After a hand-over or a logged `no`, then land the shape's files
    (`../SKILL.md`, "Landing the shape"), as after a filing run that stopped
-   halfway.
+   halfway. Every other way out lands the cost alone (same section).
 
 **Reply:** the decision, the bar, the ticket's key, and what follows each
 verdict.

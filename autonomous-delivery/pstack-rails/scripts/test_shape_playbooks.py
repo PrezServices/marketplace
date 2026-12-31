@@ -212,10 +212,18 @@ def shape_keeps_and_lands_its_own_files(base):
                       "one PR", "`scripts/shape-save <folder>`", "`.pstack-rails/checkpoints.tsv`",
                       "`.pstack-rails/costs.tsv`", "**Delivery**", "from `origin/main`, just fetched",
                       "puts back the rows of `main`", "saves on the same branch",
-                      "A run that ends with neither a hand-over nor a logged `no` lands nothing")
-    landing = "After a hand-over or a logged `no`, then land the shape's files"
-    problems += [f"{name} lands without a hand-over or a logged `no`"
-                 for name in ("question.md", "next-wave.md", "system.md") if landing not in flat(read(PLAYBOOKS, name))]
+                      "A run that ends with neither a hand-over nor a logged `no` lands its cost and nothing else",
+                      "`scripts/shape-save --cost`", "Its folder and its checkpoint rows stay on the shape's branch",
+                      "A checkpoint that still waits for its answer has not ended the run",
+                      "A run that ends before it has a folder does the same",
+                      "puts back the uncommitted `.pstack-rails/costs.tsv`")
+    problems += holds(section("SKILL.md", "Scripts"), 'scripts/shape-save" --cost')
+    for name in sorted(OWNS):
+        playbook = flat(read(PLAYBOOKS, name))
+        if "After a hand-over or a logged `no`, then land the shape's files" not in playbook:
+            problems.append(f"{name} lands without a hand-over or a logged `no`")
+        if "Every other way out lands the cost alone" not in playbook:
+            problems.append(f"{name} does not land the cost of the other ways out")
     return problems + holds(section("SKILL.md", "Anti-patterns"), "other than the shape's own files",
                             "A checkpoint shown before `scripts/shape-save` pushed it")
 

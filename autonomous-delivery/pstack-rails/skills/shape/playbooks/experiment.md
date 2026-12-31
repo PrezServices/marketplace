@@ -56,8 +56,10 @@ explorers of its own unless the test changes existing code.
 8. The helper hands the build ticket over (`../SKILL.md`, "Handing over"): the
    `ready` status and the ready cue in the same step (such as Todo and
    `ready-for-dev`). The human QA pass ticket never gets that cue.
-9. **Last**, run `scripts/session-cost --append` again, with the same flags,
-   then land the shape's files (`../SKILL.md`, "Landing the shape").
+9. **Last**, on every way out, run `scripts/session-cost --append` again, with
+   the same flags. After a hand-over or a logged `no`, then land the shape's
+   files (`../SKILL.md`, "Landing the shape"), as after a filing run that
+   stopped halfway. Every other way out lands the cost alone (same section).
 
 **Reply:** the action, the test, the kill line, the ticket's key, the human
 QA pass ticket's key, and the date the result will be read.
