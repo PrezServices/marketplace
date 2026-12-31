@@ -13,7 +13,8 @@ stdout and one problem per line on stderr.
 
 With --mermaid it prints only the Mermaid source of the same graph, with no fence: a subgraph per wave, then an
 arrow per blocker, labelled with its artifacts. It reports no flags, so it exits 0 when drawn; a plan that cannot
-be drawn exits 2 as above, and so does any other argument, with `graph: <reason>` on stderr.
+be drawn exits 2 as above, and so does any other argument, with `graph: <reason>` on stderr. A plan with no ticket
+prints the header and one node, `No open tickets`, so the diagram is never empty.
 """
 import json
 import re
@@ -179,6 +180,8 @@ def quoted(text):
 
 
 def mermaid(plan, raw):
+    if not plan.kinds:
+        return ["flowchart LR", '  n0["No open tickets"]']
     tickets = json.loads(raw)["tickets"]
     titles, artifacts = {ticket["key"]: ticket.get("title") for ticket in tickets}, {}
     for ticket in tickets:

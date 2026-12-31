@@ -23,11 +23,15 @@ one. A playbook it leaves out takes a yes at level 0 and another at its own
 checkpoint. With no such line, the table above holds. `system` is never on
 it.
 
+Any `Level 0:` checkpoint follows the `Level 0:` row of `system.md`'s table,
+`context` diagram included. Small work under one yes has no level 0
+checkpoint.
+
 ## The levels
 
 | Level | What is agreed | Main form | Used by |
 | --- | --- | --- | --- |
-| 0. The idea | The idea restated in two sentences, the playbook and the modifier | Text; a `system` adds a `context` diagram | every playbook |
+| 0. The idea | The idea restated in two sentences, the playbook and the modifier | Text; a `Level 0:` checkpoint adds a `context` diagram | every playbook |
 | 1. The big picture | The north star, the parts and what flows between them | `container` and `sequence` diagrams, drawn from the text | System |
 | 2. The cut | The thin slice, the unknowns settled first, each later item in order | The `container` diagram with the slice and the order marked | System |
 | 3. The wave | What each ticket that can start now commits to | Goals and acceptance criteria per ticket, on one page | System, Next wave, Change, Question |
@@ -103,10 +107,15 @@ short name for the idea: one folder per idea, the same one at every level.
 1. **Write the files** in `<folder>`: `plan.json` where the table says so
    (`plan.md`), then `checkpoint.md` from the template above. Its cost line
    reads `Spent so far: at least $<amount> of a $<target> target, before the
-   review`, with the total `scripts/session-cost` prints. When that exits 2,
-   write `Spent so far: not measured, <its reason>`, never a guess.
-2. **Run `scripts/checkpoint hash <folder>`** and keep the value: the review
-   is tied to it.
+   review`, with the total `scripts/session-cost` prints. When the session
+   did other work before this playbook (a `next-wave` that `ship-task`
+   starts, say), take it from `scripts/session-cost --since <when the
+   playbook started, ISO 8601>`. When it exits 2, write `Spent so far: not
+   measured, <its reason>`, never a guess.
+2. **Run `scripts/checkpoint check <folder>`** once and fix everything it
+   prints except what it says about `review.json` or a reviewer. Then **run
+   `scripts/checkpoint hash <folder>`** and keep the value: the review is
+   tied to it.
 3. **Run the review** (below) and wait for every report.
 4. **Answer every finding** in `<folder>/review.json`, `[]` when there is
    none:
@@ -121,11 +130,16 @@ short name for the idea: one folder per idea, the same one at every level.
    `Open questions:` included. `rejected`: no change, with why. `open`: left
    for a later level, with why.
 5. **Run `scripts/session-cost --append`**, so the ledger row includes the
-   review. `--project` is the slug until there is a project. Then, only when a
-   finding was answered `fixed`, refresh `Spent so far:`. Otherwise leave the
-   reviewed text byte for byte: `check` refuses text that changed with no
-   `fixed` finding. A change no finding asked for needs a new review.
-6. **Run `scripts/checkpoint check <folder>`** and fix what it prints.
+   review. `--project` is the slug until there is a project. The row always
+   records the whole session: the script refuses `--since` with `--append`.
+   Then, only when a finding was answered `fixed`, refresh `Spent so far:`,
+   measured as in step 1. Otherwise leave the reviewed text byte for byte:
+   `check` refuses text that changed with no `fixed` finding. A change no
+   finding asked for needs a new review.
+6. **Run `scripts/checkpoint check <folder>`** and fix what it prints. A
+   change to the text or the plan here goes back to the check of step 2 and a
+   new review, unless a finding was answered `fixed`. Never answer `fixed`
+   for a change no finding caused.
 7. **Reply with the text of `checkpoint.md`, then the `Checked:` line** it
    printed. Never write that line into `checkpoint.md`: it would change the
    hash. A Stop hook sends back a checkpoint without it.
@@ -209,4 +223,6 @@ alarm` line. With no line there is no alarm, only the playbook's target. It
 is an alarm, never a stop. When spending passes it, the session says what
 was spent, at which level and what is left, and the person decides whether
 it goes on. Each playbook also names a target, reported at every checkpoint.
-`scripts/session-cost` measures what was spent.
+`scripts/session-cost` measures what was spent. For the alarm too, earlier
+work of the session is left out with `--since` ("Showing a checkpoint",
+step 1).

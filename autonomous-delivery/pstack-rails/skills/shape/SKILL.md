@@ -51,6 +51,7 @@ root. The other files of this skill name them by their short names.
 "${CLAUDE_PLUGIN_ROOT}/scripts/checkpoint" check <folder>
 "${CLAUDE_PLUGIN_ROOT}/scripts/checkpoint" log <folder> --project <name> --link <url> --answer <yes|no|changes> --reason <text>
 "${CLAUDE_PLUGIN_ROOT}/scripts/session-cost"
+"${CLAUDE_PLUGIN_ROOT}/scripts/session-cost" --since <time>
 "${CLAUDE_PLUGIN_ROOT}/scripts/session-cost" --append --project <name> --playbook <name> --level <text> --target <usd>
 "${CLAUDE_PLUGIN_ROOT}/scripts/graph" < <folder>/plan.json
 "${CLAUDE_PLUGIN_ROOT}/scripts/graph" --mermaid < <folder>/plan.json

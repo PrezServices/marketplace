@@ -259,6 +259,7 @@ CASES = [
           plan(feature("A"), feature("B", {"key": "A", "artifact": None})),
           'flowchart LR', '  subgraph w1["Wave 1"]', '    n1["A"]', '  end', '  subgraph w2["Wave 2"]',
           '    n2["B"]', '  end', '  n1 --> n2'),
+    drawn("an empty plan is one node, not a bare header", plan(), 'flowchart LR', '  n0["No open tickets"]'),
     Row("mermaid: an unreadable plan", "not json", exit=2, err=["invalid JSON"], args=("--mermaid",)),
     Row("mermaid: a cycle", plan(feature("A", "B"), feature("B", "A")), exit=2, err=["cycle: A > B > A"],
         args=("--mermaid",)),

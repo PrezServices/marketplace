@@ -92,9 +92,9 @@ one named. Write its description: north star, big picture text and its
 `container` diagram, links, the cut and the person's steps, laid out as
 `../plan.md` shows. Then file each later item as a **stub** through
 `create-task`: Problem statement, Context (with its criterion and its
-`**Blocked by**` list), Goals, Non-goals and Acceptance criteria, with
-"Design when its turn comes" as its Functional requirements. A stub has no ready cue. It is there for order and guidance,
-and is reassessed when its turn comes.
+`**Blocked by**` list), Goals, Non-goals and Acceptance criteria, with "Design
+when its turn comes" as its Functional requirements. A stub has no ready cue.
+It is there for order and guidance, and is reassessed when its turn comes.
 
 When tickets get tracker keys, here and at level 3, replace the short labels
 in the plan, the description and the diagram. The description's **Waves**

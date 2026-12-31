@@ -143,6 +143,38 @@ def every_playbook_takes_the_steps(base):
     return problems
 
 
+def section(name, heading):
+    return flat(read(SHAPE, name).split(f"\n## {heading}\n")[1].split("\n## ")[0])
+
+
+def a_checkpoint_is_checked_before_the_paid_review(base):
+    text = section("levels.md", "Showing a checkpoint")
+    check, digest = "`scripts/checkpoint check", "`scripts/checkpoint hash"
+    ok = check in text and text.index(check) < text.index(digest) and text.rindex(check) > text.index("`review.json`")
+    return [] if ok else ["want check before hash, and again after review.json"]
+
+
+def spent_so_far_leaves_out_earlier_work(base):
+    since = "scripts/session-cost --since"
+    return [f"{name} does not name {since}" for name, heading in (
+        ("levels.md", "Showing a checkpoint"), ("SKILL.md", "Scripts"))
+        if since not in section(name, heading).replace('"', "")]
+
+
+def create_task_takes_next_waves_last_step(base):
+    text = flat(read(PLUGIN, "skills", "create-task", "SKILL.md"))
+    return [] if "finish with its step 8" in text else ["create-task stops before next-wave's step 8"]
+
+
+def any_level_0_checkpoint_draws_context(base):
+    rows = [line for line in read(SHAPE, "levels.md").split("\n") if line.startswith("| 0. The idea")]
+    problems = [] if len(rows) == 1 and "`Level 0:` checkpoint adds a `context`" in rows[0] else [
+        "the row of level 0 does not tie `context` to a `Level 0:` checkpoint"]
+    if "`Level 0:` row of `system.md`'s table" not in section("levels.md", "One yes, or a yes per level"):
+        problems.append("a playbook left out of `One yes` is not sent to the `Level 0:` row")
+    return problems
+
+
 def shape_says_no_whiteboard_or_ascii(base):
     """Also the diagram rule, said the same way in both files that state it."""
     problems = []
@@ -207,7 +239,7 @@ def the_brief_passes_the_guard(base):
     skill = os.path.join(pstack, "skills", "interrogate", "SKILL.md")
     if guard_allows(root, config, brief.replace(skill, "the interrogate skill")):
         problems.append("the guard allows the brief without the skill's path, so the check above proves nothing")
-    review = flat(read(SHAPE, "levels.md").split("\n## The review\n")[1].split("\n## ")[0])
+    review = section("levels.md", "The review")
     problems += [f"the review section does not say {part!r}" for part in (
         '`subagent_type: "general-purpose"`', "`model` and `effort` passed", "`interrogate reviewers`",
         "`shape reviewer`", "`sonnet high`") if part not in review]
@@ -283,7 +315,12 @@ def the_waves_diagram_of_graph_passes_check(base):
                            timeout=20)
     if drawn.returncode:
         return [f"graph --mermaid exited {drawn.returncode}: {drawn.stderr}"]
-    return checked(base, "Next wave: agree two tickets", [("waves", drawn.stdout)], plan)
+    problems = checked(base, "Next wave: agree two tickets", [("waves", drawn.stdout)], plan)
+    empty = json.dumps({"tickets": []})
+    drawn = subprocess.run([os.path.join(HERE, "graph"), "--mermaid"], input=empty, capture_output=True, text=True,
+                           timeout=20)
+    return problems + checked(os.path.join(base, "empty"), "Next wave: cancel the last stubs",
+                              [("waves", drawn.stdout)], empty)
 
 
 CASES = [
@@ -291,6 +328,10 @@ CASES = [
     a_table_that_differs_is_found,
     the_prose_names_no_other_diagram,
     every_playbook_takes_the_steps,
+    a_checkpoint_is_checked_before_the_paid_review,
+    spent_so_far_leaves_out_earlier_work,
+    create_task_takes_next_waves_last_step,
+    any_level_0_checkpoint_draws_context,
     shape_says_no_whiteboard_or_ascii,
     the_brief_passes_the_guard,
     the_brief_names_what_the_reviewer_reads,
