@@ -45,8 +45,7 @@ ticket before the yes. A missing north star table is not a conflict.
    branch first (`../levels.md`, "Showing a checkpoint"). Run `scripts/graph`
    and `scripts/shape-check`. A new `plan.json` voids the yes of a filing run
    that stopped, so when `scripts/shape-filing check <folder> --yes` says
-   `finished: no`, finish that run first (`../filing.md`, "Filing the
-   tickets").
+   `finished: no`, finish that run first, as `../filing.md` says.
 3. **Find the stubs whose turn has come**: those whose blockers are all
    done. Reassess each one against the code that exists now, and give it one
    verdict with a one-line reason:
