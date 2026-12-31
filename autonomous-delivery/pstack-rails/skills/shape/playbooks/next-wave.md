@@ -83,8 +83,8 @@ ticket before the yes. A missing north star table is not a conflict.
    with no north star table has only its **Waves**, **Blockers** and **The
    person's steps** sections updated.
 8. **Last**, on every way out, run `scripts/session-cost --append` with the
-   same flags, then land the shape's files (`../SKILL.md`, "Landing the
-   shape").
+   same flags. After a hand-over or a logged `no`, then land the shape's files
+   (`../SKILL.md`, "Landing the shape").
 
 Done when the open blockers in the tracker, each open ticket's
 `**Blocked by**` list, the project description and the diagram say the same

@@ -161,8 +161,10 @@ After the hand-over, or after a logged `no`, one PR takes the shape's files to
    more, so the PR holds that row.
 2. Check that the branch differs from `main` only in `<folder>`,
    `.pstack-rails/checkpoints.tsv` and `.pstack-rails/costs.tsv`. When it
-   holds anything else, take the shape's files to a branch of their own, made
-   from `main`, and save there.
+   holds anything else, take the shape's files to a branch of their own: from
+   `origin/main`, just fetched, bring the folder and the two logs, and save
+   there. `scripts/shape-save` puts back the rows of `main` that the copied
+   logs lack.
 3. Open one PR on the workspace's repo through the config's **Forge**. Its
    body names the project and the answer, and its Verification section holds
    what `scripts/shape-save` printed.
@@ -170,8 +172,13 @@ After the hand-over, or after a logged `no`, one PR takes the shape's files to
    what must hold first. When `main` moved and the PR conflicts, run
    `scripts/shape-save` again: it merges `main` and adds this shape's rows
    again.
-5. A shape that goes on after its PR merged saves on a new branch made from
-   `main`.
+5. A shape that goes on after its PR merged saves on the same branch, and
+   `scripts/shape-save` merges `main` first. A later session makes
+   `shape/<slug>` again from `origin/main`, just fetched, also when origin
+   still has the landed one.
+
+A run that ends with neither a hand-over nor a logged `no` lands nothing: what
+it saved stays on its branch, and its reply says what it spent.
 
 ## Anti-patterns
 

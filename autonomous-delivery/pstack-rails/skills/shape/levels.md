@@ -104,6 +104,10 @@ the first line, the diagrams, the reviewers and whether there is a
 `<root>/.pstack-rails/shapes/<slug>/`, in the workspace root, and `<slug>` a
 short name for the idea: one folder per idea, the same one at every level.
 
+**Be on a branch that holds only the shape's files before you write one**:
+`scripts/shape-save` refuses `main`. On `main`, or on a branch that holds
+other work, make `shape/<slug>` from `origin/main`, just fetched.
+
 1. **Remove the `review.json` of an earlier round**, or `check` could stamp
    text nobody reviewed. **Write the files** in `<folder>`: `plan.json` where
    the table says so (`plan.md`), then `checkpoint.md` from the template
@@ -143,25 +147,27 @@ short name for the idea: one folder per idea, the same one at every level.
    for a change no finding caused.
 7. **Run `scripts/shape-save <folder>`**, because the machine can be gone
    before the answer comes. It pushes the folder and the two logs on the
-   current branch and refuses `main`. On `main`, or on a branch that holds
-   other work, make a branch `shape/<slug>` from `main` first. Fix what it
-   prints. When it cannot push for a reason you cannot fix, such as no access,
-   say so in one line after the checkpoint.
+   current branch. Fix what it prints. When it cannot push for a reason you
+   cannot fix, such as no access, say so in one line after the checkpoint.
 8. **Reply with the text of `checkpoint.md`, then the `Checked:` line** that
    step 6 printed. Never write that line into `checkpoint.md`: it would change
    the hash. A Stop hook sends back a checkpoint without it.
-9. **On the answer**, when `<folder>` is gone, read it back first (below).
-   **Before you touch the folder**, run `scripts/checkpoint log <folder>
-   --project <name> --link <url> --answer <yes|no|changes> --reason "<their
-   words>"`. No field may be blank: before there is a project, use the slug
-   and `none`. Then run `scripts/shape-save <folder>` again. On `changes`,
-   revise and take these steps again, review included.
+9. **On the answer**, first check that the folder holds the checkpoint you
+   showed: the first 12 characters of `scripts/checkpoint hash <folder>` are
+   the value of the `Checked:` line of your reply. When they differ, or the
+   folder is gone, read it back first (below). **Before you touch the
+   folder**, run `scripts/checkpoint log <folder> --project <name> --link
+   <url> --answer <yes|no|changes> --reason "<their words>"`. No field may be
+   blank: before there is a project, use the slug and `none`. Then run
+   `scripts/shape-save <folder>` again. On `changes`, revise and take these
+   steps again, review included.
 
-**When `<folder>` is gone**, the machine was replaced while the checkpoint
-waited. Fetch the branch that `scripts/shape-save` last named from origin and
-put the workspace on it. When that branch was already merged, `main` has the
-folder. Do this before you log the answer, and never write the files again
-from the conversation: the stamp would not match them.
+**When `<folder>` is gone or holds another checkpoint**, the machine was
+replaced while the checkpoint waited. Fetch the branch that
+`scripts/shape-save` last named from origin and put the workspace on it at
+origin's commit. When that branch was merged and is gone, `main` has the
+folder. Check the hash again, and never write the files again from the
+conversation: the stamp would not match them.
 
 ## The review
 

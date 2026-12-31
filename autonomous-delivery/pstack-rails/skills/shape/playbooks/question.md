@@ -48,8 +48,8 @@ explorers of its own.
    and the playbook that follows copies that list into the ticket it
    concerns.
 7. **Last**, on every way out, run `scripts/session-cost --append` with the
-   same flags, then land the shape's files (`../SKILL.md`, "Landing the
-   shape").
+   same flags. After a hand-over or a logged `no`, then land the shape's files
+   (`../SKILL.md`, "Landing the shape").
 
 **Reply:** the decision, the bar, the ticket's key, and what follows each
 verdict.

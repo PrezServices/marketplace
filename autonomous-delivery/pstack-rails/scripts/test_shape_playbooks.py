@@ -160,8 +160,8 @@ def holds(text, *parts):
 def a_checkpoint_is_pushed_before_it_waits(base):
     text = section("levels.md", "Showing a checkpoint")
     save, reply = "`scripts/shape-save <folder>`", "**Reply with the text of `checkpoint.md`"
-    log, gone = "`scripts/checkpoint log <folder>", "**When `<folder>` is gone**"
-    problems = holds(text, save, reply, log, gone, "refuses `main`", "`shape/<slug>`", "from origin",
+    log, gone = "`scripts/checkpoint log <folder>", "**When `<folder>` is gone or holds another checkpoint**"
+    problems = holds(text, save, reply, log, gone, "refuses `main`", "at origin's commit",
                      "never write the files again from the conversation")
     if not problems:
         if not text.rindex("`scripts/checkpoint check") < text.index(save) < text.index(reply):
@@ -171,13 +171,36 @@ def a_checkpoint_is_pushed_before_it_waits(base):
     return problems
 
 
+def the_branch_is_made_before_a_file_is_written(base):
+    text = section("levels.md", "Showing a checkpoint")
+    branch, first = "make `shape/<slug>` from `origin/main`, just fetched", "**Write the files**"
+    problems = holds(text, branch, first)
+    if not problems and text.index(branch) > text.index(first):
+        problems.append("the branch is made after the first file is written")
+    return problems
+
+
+def the_folder_is_checked_against_the_reply_before_the_log(base):
+    """A clone of main holds the previous checkpoint and its stamp, which `log` accepts."""
+    text = section("levels.md", "Showing a checkpoint")
+    log = "`scripts/checkpoint log <folder>"
+    answer = text.split("**On the answer**")[-1].split(log)[0]
+    return holds(answer, "`scripts/checkpoint hash <folder>`", "the first 12 characters", "`Checked:` line of your reply",
+                 "read it back first")
+
+
 def shape_keeps_and_lands_its_own_files(base):
     skill = read(SHAPE, "SKILL.md")
     problems = holds(flat(skill.split("**How many times")[0]), "with one exception: the shape's own files",
                      "`scripts/shape-save`", '("Landing the shape")')
     problems += holds(section("SKILL.md", "Landing the shape"), "After the hand-over, or after a logged `no`",
                       "one PR", "`scripts/shape-save <folder>`", "`.pstack-rails/checkpoints.tsv`",
-                      "`.pstack-rails/costs.tsv`", "**Delivery**", "new branch made from `main`")
+                      "`.pstack-rails/costs.tsv`", "**Delivery**", "from `origin/main`, just fetched",
+                      "puts back the rows of `main`", "saves on the same branch",
+                      "A run that ends with neither a hand-over nor a logged `no` lands nothing")
+    problems += [f"{name} lands without a hand-over or a logged `no`" for name in ("question.md", "next-wave.md")
+                 if "After a hand-over or a logged `no`, then land the shape's files"
+                 not in flat(read(PLAYBOOKS, name))]
     return problems + holds(section("SKILL.md", "Anti-patterns"), "other than the shape's own files",
                             "A checkpoint shown before `scripts/shape-save` pushed it")
 
@@ -448,6 +471,8 @@ CASES = [
     the_prose_names_no_other_diagram,
     every_playbook_takes_the_steps,
     a_checkpoint_is_pushed_before_it_waits,
+    the_branch_is_made_before_a_file_is_written,
+    the_folder_is_checked_against_the_reply_before_the_log,
     shape_keeps_and_lands_its_own_files,
     a_cloud_config_answers_with_the_link,
     the_guide_covers_a_cloud_run,
