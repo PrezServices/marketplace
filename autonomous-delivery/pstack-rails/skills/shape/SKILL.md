@@ -17,7 +17,10 @@ description: >-
 
 **You own getting the idea to tickets the person agreed to, not building
 them.** This skill and its playbooks write no code, open no branch and no
-PR. Asked to build, point to `pstack-rails:implement-task` and stop.
+PR, with one exception: the shape's own files. `scripts/shape-save` keeps them
+on a branch and one PR lands them ("Landing the shape"). A playbook's "opens
+no branch" has the same exception. Asked to build, point to
+`pstack-rails:implement-task` and stop.
 
 **How many times the person says yes.** Small work takes one yes: the
 `question`, `experiment` and `change` playbooks, and a routine `next-wave`.
@@ -26,11 +29,23 @@ anything below it is worked on, unless the person asked for one checkpoint for
 the whole system. `levels.md` defines the levels, the checkpoints and how one
 is shown, who answers them and the spending alarm. Read it first.
 
+**Where it runs.** Before anything else, read the `Shape runs` line of the
+config's **Tracker** section. When it says `cloud`, `CLAUDE_CODE_REMOTE` is
+not `true` and the person did not ask for a local run, run
+`scripts/shape-link` with the idea in the person's own words and each repo it
+touches (`owner/repo`, from the config's **Repos** table), reply with the link
+and stop: no question, no explorer, no file. When it exits 1, add a repo the
+idea touches, or ask for one. With `local`, or no such line, go on here. A
+`next-wave` that `ship-task` or `create-task` starts belongs to that session
+and stays in it. `cloud.md` says how to launch one, what is missing there and
+how to continue a session.
+
 **Tracker.** Read the **Tracker** section of `.pstack-rails/config.md`: the
-adapter, the `Ready cue`, the `One yes` line, the `Approver` lines and the
-`Planning alarm`. When the adapter is `none` or missing, say so in one line
-and stop. A missing `Ready cue` is handled under "Handing over", and the
-other missing lines have their defaults in `levels.md`.
+adapter, the `Ready cue`, the `One yes` line, the `Approver` lines, the
+`Planning alarm`, `Shape runs`, `Shape environment` and `Shape repos`. When
+the adapter is `none` or missing, say so in one line and stop. A missing
+`Ready cue` is handled under "Handing over", and the other missing lines have
+their defaults in `levels.md`.
 
 **Principles.** Read `.pstack-rails/principles.md` before proposing
 anything. In each checkpoint name the principles that changed a choice, by
@@ -56,7 +71,11 @@ root. The other files of this skill name them by their short names.
 "${CLAUDE_PLUGIN_ROOT}/scripts/graph" < <folder>/plan.json
 "${CLAUDE_PLUGIN_ROOT}/scripts/graph" --mermaid < <folder>/plan.json
 "${CLAUDE_PLUGIN_ROOT}/scripts/shape-check" < <folder>/plan.json
+"${CLAUDE_PLUGIN_ROOT}/scripts/shape-link" '<idea>' <owner/repo>...
+"${CLAUDE_PLUGIN_ROOT}/scripts/shape-save" <folder>
 ```
+
+Quote the idea so the shell leaves `$`, quotes and backticks as they are.
 
 ## Input
 
@@ -133,6 +152,27 @@ Before every checkpoint from level 2 down, run `scripts/graph` and
 what the plan holds and what each flag means. A playbook that ends in one
 ticket has no plan and runs neither.
 
+## Landing the shape
+
+After the hand-over, or after a logged `no`, one PR takes the shape's files to
+`main`:
+
+1. After the playbook's last cost row, run `scripts/shape-save <folder>` once
+   more, so the PR holds that row.
+2. Check that the branch differs from `main` only in `<folder>`,
+   `.pstack-rails/checkpoints.tsv` and `.pstack-rails/costs.tsv`. When it
+   holds anything else, take the shape's files to a branch of their own, made
+   from `main`, and save there.
+3. Open one PR on the workspace's repo through the config's **Forge**. Its
+   body names the project and the answer, and its Verification section holds
+   what `scripts/shape-save` printed.
+4. Land it the way the config's **Delivery** section says: who merges, and
+   what must hold first. When `main` moved and the PR conflicts, run
+   `scripts/shape-save` again: it merges `main` and adds this shape's rows
+   again.
+5. A shape that goes on after its PR merged saves on a new branch made from
+   `main`.
+
 ## Anti-patterns
 
 - Work below a level that has no yes, in a `system`, when the person did not
@@ -143,6 +183,8 @@ ticket has no plan and runs neither.
 - A full ticket for work that cannot start yet
 - A ticket or stub that advances no north star criterion
 - Anything but one diagram of each required kind, none beyond them
-- A playbook step that builds, branches or opens a PR
+- A playbook step that builds, branches or opens a PR, other than the shape's
+  own files
+- A checkpoint shown before `scripts/shape-save` pushed it
 - The ready cue on a stub, or without the move to `ready`
 - A question to the person that reading the code would answer

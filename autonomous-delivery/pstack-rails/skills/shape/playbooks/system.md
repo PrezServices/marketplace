@@ -26,9 +26,9 @@ ticket, and about 3 USD for a design review, reviews included.
 Every level ends in one, by `../levels.md`, "Showing a checkpoint": the
 review by this table's reviewers, `scripts/session-cost --append` (`--playbook
 system`, the level as `--level`, such as `"Level 2"`), `scripts/checkpoint
-check`, the reply, and `scripts/checkpoint log` on the answer. `--target` is 5
-through level 2, plus 2 for each build-ready ticket at level 3 and 3 for a
-design review.
+check`, `scripts/shape-save`, the reply, and `scripts/checkpoint log`, then
+`scripts/shape-save`, on the answer. `--target` is 5 through level 2, plus 2
+for each build-ready ticket at level 3 and 3 for a design review.
 
 The `context` diagram of level 0 shows the project as one block, who uses it
 and what it talks to.
@@ -150,7 +150,8 @@ levels 2 and 3 say.
 ## Last
 
 Before the reply that ends the run, at whatever level it stops, run
-`scripts/session-cost --append` once more.
+`scripts/session-cost --append` once more, then land the shape's files
+(`../SKILL.md`, "Landing the shape").
 
 **Reply:** the level reached, the links, what waits on the person, and what
 was spent against the target.

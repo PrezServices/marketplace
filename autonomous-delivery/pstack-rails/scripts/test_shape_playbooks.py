@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests that skills/shape agrees with what enforces it: each playbook's table against the first-line table of
 scripts/checkpoint, the checkpoint template and the review brief of levels.md against `check` and
-hooks/guard-agent.py, and the steps every playbook takes.
+hooks/guard-agent.py, the steps every playbook takes, and what shape needs to run in the cloud.
 
 Run: python3 scripts/test_shape_playbooks.py
 """
@@ -133,18 +133,131 @@ def the_prose_names_no_other_diagram(base):
 def every_playbook_takes_the_steps(base):
     problems = []
     append, check, log = "`scripts/session-cost --append`", "`scripts/checkpoint check`", "`scripts/checkpoint log`"
+    save, land = "`scripts/shape-save`", 'land the shape\'s files (`../SKILL.md`, "Landing the shape")'
     for playbook in OWNS:
         text = flat(read(PLAYBOOKS, playbook))
-        missing = [part for part in ('"Showing a checkpoint"', "the review", append, check, log) if part not in text]
+        parts = ('"Showing a checkpoint"', "the review", append, check, save, log, land)
+        missing = [part for part in parts if part not in text]
         if missing:
             problems.append(f"{playbook} does not name {missing}")
-        elif not (text.index(append) < text.index(check) < text.index(log) < text.rindex(append)):
-            problems.append(f"{playbook}: want session-cost, check, log, then session-cost again at the end")
+        elif not (text.index(append) < text.index(check) < text.index(log) < text.rindex(append) < text.index(land)):
+            problems.append(f"{playbook}: want session-cost, check, log, session-cost again, then the landing")
+        elif not (text.index(check) < text.index(save) < text.index("reply", text.index(check))
+                  and text.index(log) < text.rindex(save)):
+            problems.append(f"{playbook}: want shape-save between check and the reply, and again after log")
     return problems
 
 
 def section(name, heading):
     return flat(read(SHAPE, name).split(f"\n## {heading}\n")[1].split("\n## ")[0])
+
+
+def holds(text, *parts):
+    """A problem for each of `parts` that `text`, its blanks collapsed, does not hold."""
+    return [f"does not say {part!r}" for part in parts if part not in text]
+
+
+def a_checkpoint_is_pushed_before_it_waits(base):
+    text = section("levels.md", "Showing a checkpoint")
+    save, reply = "`scripts/shape-save <folder>`", "**Reply with the text of `checkpoint.md`"
+    log, gone = "`scripts/checkpoint log <folder>", "**When `<folder>` is gone**"
+    problems = holds(text, save, reply, log, gone, "refuses `main`", "`shape/<slug>`", "from origin",
+                     "never write the files again from the conversation")
+    if not problems:
+        if not text.rindex("`scripts/checkpoint check") < text.index(save) < text.index(reply):
+            problems.append("want the save after the last check and before the reply")
+        if not text.index(log) < text.index(save, text.index(log)) < text.index(gone):
+            problems.append("want the save again after the log")
+    return problems
+
+
+def shape_keeps_and_lands_its_own_files(base):
+    skill = read(SHAPE, "SKILL.md")
+    problems = holds(flat(skill.split("**How many times")[0]), "with one exception: the shape's own files",
+                     "`scripts/shape-save`", '("Landing the shape")')
+    problems += holds(section("SKILL.md", "Landing the shape"), "After the hand-over, or after a logged `no`",
+                      "one PR", "`scripts/shape-save <folder>`", "`.pstack-rails/checkpoints.tsv`",
+                      "`.pstack-rails/costs.tsv`", "**Delivery**", "new branch made from `main`")
+    return problems + holds(section("SKILL.md", "Anti-patterns"), "other than the shape's own files",
+                            "A checkpoint shown before `scripts/shape-save` pushed it")
+
+
+def a_cloud_config_answers_with_the_link(base):
+    text = flat(read(SHAPE, "SKILL.md"))
+    problems = holds(text, "**Where it runs.** Before anything else", "`Shape runs`", "`cloud`",
+                     "`CLAUDE_CODE_REMOTE` is not `true`", "did not ask for a local run", "`scripts/shape-link`",
+                     "reply with the link and stop", "With `local`, or no such line, go on here", "`cloud.md`")
+    scripts = section("SKILL.md", "Scripts")
+    return problems + holds(scripts, "scripts/shape-link\" '<idea>'", "scripts/shape-save\" <folder>")
+
+
+def the_guide_covers_a_cloud_run(base):
+    guide = read(SHAPE, "cloud.md")
+    problems = [] if guide.startswith("# Running shape in the cloud\n") else ["another title"]
+    wanted = {
+        "Launch it": ("scripts/shape-link", "answers with a link and stops", "`claude --cloud`"),
+        "Repos to pick": ("The workspace's own repo, always", "Every repo the idea touches", "Never fewer than two",
+                          "`disableClaudeAiConnectors: true`"),
+        "What isn't there from the Mac": ("claude.ai connector", "Files never pushed", "`scripts/shape-save`"),
+        "The environment": ("no plugin hook acts",
+                            "ln -sfn /home/user/<workspace repo>/.pstack-rails /home/user/.pstack-rails",
+                            "setup script", "`Shape environment`"),
+        "Continue a session": ("**Cloud:** send a message in the same session", "`claude attach <id>`",
+                               "`claude stop <id>` first", "`claude --resume <id>`", "starts a copy"),
+    }
+    for heading, parts in wanted.items():
+        if f"\n## {heading}\n" not in guide:
+            problems.append(f"no section {heading!r}")
+        else:
+            problems += [f"{heading}: {problem}" for problem in holds(section("cloud.md", heading), *parts)]
+    return problems
+
+
+def the_config_template_has_the_shape_lines(base):
+    template = read(PLUGIN, "templates", "config.md").split("\n")
+    problems = [f"no line starts with {start!r}" for start in (
+        "- **Shape runs:** `cloud`", "- **Shape environment:** `<", "- **Shape repos:** `<")
+        if not any(line.startswith(start) for line in template)]
+    rows = {line.split("|")[1].strip(): line.split("|")[3].strip()
+            for line in template if line.startswith("| `") and line.count("|") == 4}
+    for name, missing in (("`Shape runs`", "As `local`"), ("`Shape environment`", "selects no environment"),
+                          ("`Shape repos`", "the workspace's own repo")):
+        if missing not in rows.get(name, ""):
+            problems.append(f"the row of {name} does not say {missing!r} for a missing line")
+    return problems
+
+
+# What a cloud session does not have.
+MAC_ONLY = ("~/.claude", "$HOME/.claude", "${HOME}/.claude", "/Users/", "CLAUDE_CONFIG_DIR", "keychain")
+
+
+def mac_reads(folder):
+    """`file:line` of each line under `folder` that names something only the Mac has."""
+    found = []
+    for base, _, names in os.walk(folder):
+        for name in names:
+            path = os.path.join(base, name)
+            with open(path, encoding="utf-8", errors="replace") as handle:
+                found += [f"{os.path.relpath(path, folder)}:{number}" for number, line in enumerate(handle, 1)
+                          if any(word.lower() in line.lower() for word in MAC_ONLY)]
+    return sorted(found)
+
+
+def shape_reads_nothing_only_the_mac_has(base):
+    return [f"{where} names something only the Mac has" for where in mac_reads(SHAPE)]
+
+
+def a_mac_only_read_is_found(base):
+    problems = []
+    for number, planted in enumerate((*MAC_ONLY, "the KeyChain", "Read ~/.Claude/settings.json")):
+        folder = os.path.join(base, str(number))
+        shutil.copytree(SHAPE, folder)
+        with open(os.path.join(folder, "playbooks", "change.md"), "a", encoding="utf-8") as handle:
+            handle.write(f"Read {planted} first.\n")
+        last = len(read(folder, "playbooks", "change.md").splitlines())
+        if mac_reads(folder) != [f"playbooks/change.md:{last}"]:
+            problems.append(f"{planted!r} was not found: {mac_reads(folder)}")
+    return problems
 
 
 def a_checkpoint_is_checked_before_the_paid_review(base):
@@ -334,6 +447,13 @@ CASES = [
     a_table_that_differs_is_found,
     the_prose_names_no_other_diagram,
     every_playbook_takes_the_steps,
+    a_checkpoint_is_pushed_before_it_waits,
+    shape_keeps_and_lands_its_own_files,
+    a_cloud_config_answers_with_the_link,
+    the_guide_covers_a_cloud_run,
+    the_config_template_has_the_shape_lines,
+    shape_reads_nothing_only_the_mac_has,
+    a_mac_only_read_is_found,
     a_checkpoint_is_checked_before_the_paid_review,
     an_earlier_review_is_removed_before_the_first_check,
     spent_so_far_leaves_out_earlier_work,

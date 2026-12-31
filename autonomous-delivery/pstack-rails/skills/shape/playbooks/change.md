@@ -29,16 +29,18 @@ feature, a setting.
 5. **The one checkpoint**: what level 0 found, then the commitment and the
    two diagrams, on one page. Take `../levels.md`, "Showing a checkpoint":
    the review, `scripts/session-cost --append` (`--playbook change --level
-   Change --target 3`), `scripts/checkpoint check`, then the reply. This is
-   the only yes a change needs.
-6. Log the answer with `scripts/checkpoint log`. On the yes, write the
-   ticket in full through `create-task`, as that skill stands, and hand it
-   over (`../SKILL.md`, "Handing over"): the `ready` status and the ready cue
-   in the same step (such as Todo and `ready-for-dev`).
+   Change --target 3`), `scripts/checkpoint check`, `scripts/shape-save`, then
+   the reply. This is the only yes a change needs.
+6. Log the answer with `scripts/checkpoint log`, then `scripts/shape-save`. On
+   the yes, write the ticket in full through `create-task`, as that skill
+   stands, and hand it over (`../SKILL.md`, "Handing over"): the `ready`
+   status and the ready cue in the same step (such as Todo and
+   `ready-for-dev`).
    A ticket filed into a shaped project is
    then added to its plan by `next-wave.md`, step 7. That asks for no second
    yes unless it stops the wave being routine.
-7. **Last**, run `scripts/session-cost --append` again, with the same flags.
+7. **Last**, run `scripts/session-cost --append` again, with the same flags,
+   then land the shape's files (`../SKILL.md`, "Landing the shape").
 
 **Reply:** the ticket's key, what it commits to, and what was spent against
 the target.

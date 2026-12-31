@@ -27,6 +27,9 @@ the change belongs to.
 - **Approver, level 3:** `owner`
 - **Approver, level 4:** `owner`
 - **Planning alarm:** `<amount in USD, or none>`
+- **Shape runs:** `cloud`
+- **Shape environment:** `<name of the cloud environment, or none>`
+- **Shape repos:** `<owner/repo, owner/repo>`
 
 | Line | Values | When it is missing |
 | --- | --- | --- |
@@ -34,10 +37,13 @@ the change belongs to.
 | `One yes` | The `pstack-rails:shape` playbooks that take one yes for everything | `question`, `experiment`, `change`, `next-wave` |
 | `Approver` | Who answers that checkpoint: `owner` or `session` | `owner` |
 | `Planning alarm` | The amount in USD at which planning one idea raises an alarm, or `none` | As `none` |
+| `Shape runs` | Where `pstack-rails:shape` runs: `cloud`, where a session on a computer answers with a launch link, or `local` | As `local` |
+| `Shape environment` | The name or ID of the cloud environment the launch link selects, or `none` | As `none`: the link selects no environment |
+| `Shape repos` | The repos every launch link names, as `owner/repo`, separated by commas | The link names the workspace's own repo and those the idea touches |
 
 With `none`, the workspace works without tickets: requests go straight to
 `/pstack:poteto-mode`, and the keys, the lines from `Ready cue` to
-`Planning alarm` and both tables are removed.
+`Shape repos` and both tables are removed.
 
 | Logical status | Status in the tracker |
 | --- | --- |

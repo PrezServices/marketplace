@@ -78,8 +78,14 @@ what it can't tell you, one question at a time:
   `Ready cue`, the label that marks a ticket ready to build, or `none`. Then
   ask for the `Planning alarm`, an amount in USD or `none`. Write the
   `One yes` and `Approver` lines with the template's values, without asking.
-  On a re-run, add the lines an older config lacks and show them. With the
-  adapter `none`, drop all of these lines and the table that explains them.
+  On a re-run, add the lines an older config lacks and show them, those of the
+  next point included. With the adapter `none`, drop all of these lines, the
+  next point's too, and the table that explains them.
+- **Where shape runs**, with an adapter only. Ask `cloud` or `local` for
+  `Shape runs`. With `cloud`, ask for the name of the cloud environment
+  (`Shape environment`) and propose `Shape repos`, at least two: the
+  workspace's own and the one most ideas touch. Point to
+  `${CLAUDE_PLUGIN_ROOT}/skills/shape/cloud.md`.
 - **Delivery.** Who merges and who triggers deploys: `session` or `user`,
   one question each. Then the stage table, read from each repo and not
   asked: the deploy workflows and their triggers, the environments
