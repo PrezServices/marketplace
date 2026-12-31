@@ -126,9 +126,16 @@ class World:
     def filed_on_origin(self):
         return json.loads(self.on_origin(f"{FOLDER}/filed.json"))
 
-    def spend(self, output_tokens):
-        """One more message in the planning session's transcript."""
-        path = os.path.join(self.config, "projects", "-work", f"{SESSION}.jsonl")
+    def land(self):
+        """The planning session lands the shape's branch on main, as one squashed commit."""
+        git("fetch", "-q", "origin", cwd=self.seed)
+        git("merge", "-q", "--squash", f"origin/{BRANCH}", cwd=self.seed)
+        git("commit", "-q", "-m", "land", cwd=self.seed)
+        git("push", "-q", "origin", "main", cwd=self.seed)
+
+    def spend(self, output_tokens, session=SESSION):
+        """One more message in a planning session's transcript."""
+        path = os.path.join(self.config, "projects", "-work", f"{session}.jsonl")
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "a", encoding="utf-8") as handle:
             number = os.path.getsize(path)
@@ -200,9 +207,9 @@ class Tracker:
         return next((key for key, other in self.tickets.items() if other == title), None)
 
 
-def helper(world, root, tracker, stop=lambda point, name: False):
+def helper(world, root, tracker, stop=lambda point, name: False, session=SESSION):
     """One filing run. `stop(point, name)` kills it before a create, between a create and its key, or after a key."""
-    for line in work(world.run("start", root=root)):
+    for line in work(world.run("start", root=root, session=session)):
         verb, _, rest = line.partition(" ")
         if verb in ("done", "description:", "started:"):
             continue
@@ -223,7 +230,7 @@ def helper(world, root, tracker, stop=lambda point, name: False):
                 title, "FIX-P" if name == "container" else None)
         if stop("between", name):
             raise Crash
-        done = world.run("key", name, key, root=root)
+        done = world.run("key", name, key, root=root, session=session)
         if done.returncode and "not on origin" not in done.stderr:
             raise RuntimeError(f"key: {shown(done)}")
         if stop("after", name):
@@ -382,10 +389,7 @@ def an_interrupted_run_has_its_cost_on_origin(base):
     if len(second) != 1 or float(second[0][6]) <= float(first[0][6]):
         problems.append(f"the key did not replace the session's row: {first} then {second}")
     # The run stops here. The planning session lands the branch: main has the row and the key.
-    git("fetch", "-q", "origin", cwd=world.seed)
-    git("merge", "-q", "--squash", f"origin/{BRANCH}", cwd=world.seed)
-    git("commit", "-q", "-m", "land", cwd=world.seed)
-    git("push", "-q", "origin", "main", cwd=world.seed)
+    world.land()
     if world.on_origin(COSTS, "main") != world.on_origin(COSTS) or SESSION not in world.on_origin(COSTS, "main"):
         problems.append(f"main has {world.on_origin(COSTS, 'main')!r}")
     if '"FIX-1"' not in world.on_origin(f"{FOLDER}/filed.json", "main"):
@@ -723,6 +727,63 @@ def a_later_yes_updates_what_an_earlier_one_filed(base):
     return problems + want(world.run("check", "--yes"), 0, "findings: none\nfiled: 2 of 2\nmissing: none\n")
 
 
+def a_later_session_is_sent_to_the_branch_on_origin(base):
+    world, tracker = World(base), Tracker()
+    world.spend(1000)
+    helper(world, world.root, tracker)
+    world.land()
+
+    def from_main(name):
+        root = os.path.join(base, name)
+        git("clone", "-q", world.origin, root)
+        git("switch", "-q", "-c", BRANCH, "origin/main", cwd=root)
+        return root
+
+    # The landed branch is still on origin and holds nothing that main lacks.
+    problems = want(world.run("check", "--yes", root=from_main("after-landing")), 0,
+                    "findings: none\nfiled: 5 of 5\nmissing: none\n")
+    # A second yes on the branch, whose filing run dies after 1 of 3.
+    facts = read(world.root, f"{FOLDER}/facts.md")
+    last = entry_of(facts, "E")
+    facts = facts.replace('Container: new "Roster sync"', "Container: FIX-P").replace("File: full", "File: none")
+    plan = json.loads(read(world.root, f"{FOLDER}/plan.json"))
+    for name in "FGH":
+        title = f"Alert {name} on a late run"
+        facts += "\n" + last.replace("### E: Show the last sync run to an operator", f"### {name}: {title}")
+        plan["tickets"].append({"key": name, "title": title, "kind": "feature", "blockedBy": []})
+    write(world.root, f"{FOLDER}/facts.md", facts)
+    write(world.root, f"{FOLDER}/plan.json", json.dumps(plan))
+    write(world.root, f"{FOLDER}/checkpoint.md", "Level 3: the first wave.\n")
+    restamp(world.root)
+    try:
+        helper(world, world.root, tracker, stop=lambda point, name: point == "before" and name == "G")
+        return problems + ["the run was not stopped"]
+    except Crash:
+        pass
+    shutil.rmtree(world.root)  # the machine is gone
+    later, tip = from_main("later"), world.tip()
+    behind = f"origin's {BRANCH} has commits this clone lacks: work on that branch at origin's commit"
+    for command in (("check", "--yes"), ("start",)):
+        problems += findings(world.run(*command, root=later, session="later-session"), behind)
+    if world.tip() != tip or git("status", "--porcelain", cwd=later):
+        problems.append("something was written or pushed from the branch made again from main")
+    root = world.clone()
+    world.spend(2000, session="later-session")
+    helper(world, root, tracker, session="later-session")
+    new = [title for title in tracker.creates if title.startswith("Alert ")]
+    if new != [f"Alert {name} on a late run" for name in "FGH"]:
+        problems.append(f"the second wave's creates: {new}")
+    world.land()
+    rows = [line.split("\t")[1] for line in world.on_origin(COSTS, "main").split("\n")[1:] if line]
+    if sorted(rows) != ["later-session", SESSION]:
+        problems.append(f"main's cost rows are of {rows}")
+    # An origin that cannot be reached is a warning, and check goes on.
+    git("remote", "set-url", "origin", os.path.join(base, "gone.git"), cwd=root)
+    done = world.run("check", "--yes", root=root)
+    problems += want(done, 0, err=("shape-filing: not compared with origin: ",))
+    return problems + ([] if done.stdout.startswith("findings: none\n") else [f"with no origin: {shown(done)}"])
+
+
 CASES = [
     the_fixture_is_valid,
     a_stop_after_two_of_five_files_only_the_rest,
@@ -739,6 +800,7 @@ CASES = [
     a_start_that_cannot_push_prints_no_work,
     the_plan_takes_the_tracker_keys,
     a_later_yes_updates_what_an_earlier_one_filed,
+    a_later_session_is_sent_to_the_branch_on_origin,
 ]
 
 failed = 0

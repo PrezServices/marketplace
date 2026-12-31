@@ -231,6 +231,14 @@ def nothing_new(git, slug, branch, tip):
         set(added(rows(git.blob(fork, path)), rows(git.blob(tip, path)))) <= held_rows(git, path) for path in LOGS)
 
 
+def against_origin(git, slug, branch):
+    """(origin's tip of `branch` or None, whether HEAD is not on top of it, whether it then holds what this clone
+    lacks)."""
+    tip = origin_tip(git, branch)
+    behind = tip is not None and git.run("merge-base", "--is-ancestor", tip, "HEAD").returncode != 0
+    return tip, behind, behind and not nothing_new(git, slug, branch, tip)
+
+
 def refuse_ignored(git, slug):
     listed = git.out("ls-files", "-o", "-i", "--exclude-standard", "-z", "--", literal(folder_of(slug))).split("\0")
     ignored = [path for path in listed if path.endswith((".md", ".json"))]
@@ -350,10 +358,9 @@ def save(folder):
     git = Git(shape.root)
     branch, base = current_branch(git, shape.slug)
     fetch(git, base)
-    tip = origin_tip(git, branch)
     # Decided before the commit, so that a refusal leaves no commit behind.
-    behind = tip is not None and git.run("merge-base", "--is-ancestor", tip, "HEAD").returncode != 0
-    if behind and not nothing_new(git, shape.slug, branch, tip):
+    tip, behind, lacks = against_origin(git, shape.slug, branch)
+    if lacks:
         raise Refused(f"origin's {branch} has commits this clone lacks: merge origin/{branch} and run again")
     for path, (header, _) in LOGS.items():
         check_header(checkpoint.read(os.path.join(git.root, path)), header, path)

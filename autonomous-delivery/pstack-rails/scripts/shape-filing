@@ -14,9 +14,10 @@ written: the stamp hashes them.
 
 `check` prints `findings: none`, or `findings:` and one finding per line, in this order:
 
-  no stamp: run check first                                   only with --yes, as are the next two
+  no stamp: run check first                                   only with --yes, as are the next three
   text changed since the stamp
   no logged yes for <checked>                                 the last checkpoints.tsv row of <checked> is not a yes
+  origin's <branch> has commits this clone lacks: work on that branch at origin's commit
   no facts.md
   no Container line
   Container: new needs a name, as in Container: new "Sync"
@@ -36,6 +37,10 @@ written: the stamp hashes them.
   ticket <KEY> is in the tracker: give it "Key: <KEY>"       its name is a key filed under an earlier yes
   the container was created as <KEY> under an earlier yes: write "Container: <KEY>"
   no ticket to file                                           only with --yes
+
+The origin finding is shape-save's refusal, told before anything is filed: the current branch as origin has it
+holds keys, rows or files this clone never had. Where that cannot be told, as with no origin in reach, it is a
+warning on stderr and check goes on.
 
 With --yes and no finding it then prints how far filing is under this yes, such as `filed: 2 of 5` and
 `missing: C, D, E` (`missing: none` when every ticket has its key).
@@ -96,7 +101,7 @@ def load(name):
     return script
 
 
-checkpoint, session_cost = load("checkpoint"), load("session-cost")
+checkpoint, session_cost, shape_save = load("checkpoint"), load("session-cost"), load("shape-save")
 
 CONTAINER = "container"
 FILE_KINDS = ("full", "stub", "setup", "pass")
@@ -297,6 +302,19 @@ def yes_problem(shape):
     return None if answers[-1:] == ["yes"] else f"no logged yes for {stamp['checked']}"
 
 
+def origin_finding(shape):
+    """A finding when origin's branch of the current name holds what this clone lacks, by shape-save's rule."""
+    git = shape_save.Git(shape.root)
+    try:
+        branch = git.out("symbolic-ref", "HEAD").removeprefix("refs/heads/")
+        if shape_save.against_origin(git, shape.slug, branch)[2]:
+            return f"origin's {branch} has commits this clone lacks: work on that branch at origin's commit"
+    except (shape_save.Refused, shape_save.Unreadable, OSError) as problem:
+        reason = shape_save.USERINFO.sub("://", str(problem))
+        print(f"shape-filing: not compared with origin: {reason}", file=sys.stderr)
+    return None
+
+
 def facts_findings(shape, facts, plan):
     if facts is None:
         return ["no facts.md"]
@@ -389,8 +407,7 @@ def checked_facts(shape, yes):
     facts, plan = read_facts(shape), read_plan(shape)
     found = []
     if yes:
-        problem = yes_problem(shape)
-        found += [problem] if problem else []
+        found += filter(None, (yes_problem(shape), origin_finding(shape)))
     found += facts_findings(shape, facts, plan)
     if yes and facts is not None and not to_file(facts):
         found.append("no ticket to file")
