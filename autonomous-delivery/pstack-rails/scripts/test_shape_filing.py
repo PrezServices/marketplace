@@ -223,11 +223,14 @@ def helper(world, root, tracker, stop=lambda point, name: False, session=SESSION
             name, _, title = line.removeprefix("find, then create ").removeprefix("create ").partition(": ")
         if stop("before", name):
             raise Crash
+        title, *earlier = title.split(" (or: ")
         if verb == "update":
             tracker.tickets[key] = title
         else:
-            key = (tracker.find(title) if finds else None) or tracker.create(
+            titles = [title, *(old.removesuffix(")") for old in earlier)] if finds else []
+            key = next(filter(None, map(tracker.find, titles)), None) or tracker.create(
                 title, "FIX-P" if name == "container" else None)
+            tracker.tickets[key] = title  # one found under an earlier title takes the current one
         if stop("between", name):
             raise Crash
         done = world.run("key", name, key, root=root, session=session)
@@ -316,6 +319,33 @@ def a_death_between_create_and_key_is_found_by_title(base):
         problems.append("the run that goes on does not look B up first")
     helper(world, world.root, tracker)
     return problems + filed_once(world, tracker)
+
+
+def a_renamed_ticket_is_found_by_its_earlier_title(base):
+    world, tracker = World(base), Tracker()
+    try:
+        helper(world, world.root, tracker, stop=lambda point, name: point == "between" and name == "B")
+    except Crash:
+        pass
+    # A new yes renames B, which the tracker has and filed.json has no key for.
+    old, new = TITLES[2], "Read the source roster in pages"
+    facts = read(world.root, f"{FOLDER}/facts.md").replace(f"### B: {old}", f"### B: {new}")
+    facts = facts.replace('Container: new "Roster sync"', "Container: FIX-P").replace("File: full",
+                                                                                   "File: full\nKey: FIX-2", 1)
+    write(world.root, f"{FOLDER}/facts.md", facts)
+    write(world.root, f"{FOLDER}/checkpoint.md", "Level 3: the first wave.\n")
+    restamp(world.root)
+    wanted = f"find, then create B: {new} (or: {old})"
+    lines = work(world.run("start"))
+    problems = [] if wanted in lines else [f"want {wanted!r} in {lines}"]
+    # And the run after one that died between finding it and saving its key prints the same.
+    again = work(world.run("start"))
+    problems += [] if wanted in again else [f"the next run prints {again}"]
+    helper(world, world.root, tracker)
+    created = [title for title in tracker.creates if title in (old, new)]
+    if created != [old] or sorted(tracker.tickets.values()) != sorted([*TITLES[:2], new, *TITLES[3:]]):
+        problems.append(f"the tracker got {tracker.creates} and holds {tracker.tickets}")
+    return problems
 
 
 def random_interruptions_file_each_ticket_once(base):
@@ -789,6 +819,7 @@ CASES = [
     a_stop_after_two_of_five_files_only_the_rest,
     the_first_run_creates_without_looking_up,
     a_death_between_create_and_key_is_found_by_title,
+    a_renamed_ticket_is_found_by_its_earlier_title,
     random_interruptions_file_each_ticket_once,
     an_interrupted_run_has_its_cost_on_origin,
     a_cost_that_cannot_be_priced_does_not_lose_a_key,

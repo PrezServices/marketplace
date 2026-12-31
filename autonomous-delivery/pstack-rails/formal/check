@@ -11,22 +11,22 @@ jar="${TLA2TOOLS_JAR:-$HOME/.cache/tla2tools/v1.8.0/tla2tools.jar}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-# tlc <name> <NoLookup> <NoPushMark>
+# tlc <name> <NoLookup> <NoPushMark> <CurrentTitleOnly>
 tlc() {
-  printf 'SPECIFICATION Spec\nCONSTANTS\n  Tickets = {t1, t2, t3}\n  MaxRuns = 3\n  NoLookup = %s\n  NoPushMark = %s\n' \
-    "$2" "$3" > "$work/$1.cfg"
+  printf 'SPECIFICATION Spec\nCONSTANTS\n  Tickets = {t1, t2, t3}\n  MaxRuns = 3\n  NoLookup = %s\n  NoPushMark = %s\n  CurrentTitleOnly = %s\n' \
+    "$2" "$3" "$4" > "$work/$1.cfg"
   printf 'INVARIANTS TypeOK OncePerTicket KeysAreReal DoneMeansAll\n' >> "$work/$1.cfg"
   java -Xmx1g -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers 2 -deadlock -noGenerateSpecTE \
     -metadir "$work/$1" -config "$work/$1.cfg" ShapeFiling.tla 2>&1
 }
 
-out="$(tlc real FALSE FALSE)" || { printf '%s\n' "$out" >&2; exit 1; }
+out="$(tlc real FALSE FALSE FALSE)" || { printf '%s\n' "$out" >&2; exit 1; }
 printf '%s\n' "$out" | grep 'distinct states found' | tail -1
 echo "real: every rule holds"
 
-# broken <name> <rule> <NoLookup> <NoPushMark>
+# broken <name> <rule> <NoLookup> <NoPushMark> <CurrentTitleOnly>
 broken() {
-  if out="$(tlc "$1" "$3" "$4")"; then
+  if out="$(tlc "$1" "$3" "$4" "$5")"; then
     echo "$1: passed, expected $2 to fail" >&2
     exit 1
   fi
@@ -34,5 +34,6 @@ broken() {
   echo "$1: $2 fails, as it must"
 }
 
-broken no-lookup OncePerTicket TRUE FALSE
-broken no-push-mark OncePerTicket FALSE TRUE
+broken no-lookup OncePerTicket TRUE FALSE FALSE
+broken no-push-mark OncePerTicket FALSE TRUE FALSE
+broken current-title-only OncePerTicket FALSE FALSE TRUE

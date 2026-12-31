@@ -7,9 +7,10 @@
 once. facts.md of the folder says what each ticket holds (its format is in skills/shape/filing.md). filed.json of the
 folder says what the tracker already has:
 
-  {"<checked of a yes>": {"started": "<ISO 8601, UTC>", "keys": {"<ticket>": "<tracker key>"}}}
+  {"<checked of a yes>": {"started": "<ISO 8601, UTC>", "titles": {"<ticket>": "<title>"},
+                          "keys": {"<ticket>": "<tracker key>"}}}
 
-The key of the name `container` is that of a container the run created. plan.json and checkpoint.md are never
+`titles` holds what `start` told a run under that yes to create, saved before the first create. The key of the name `container` is that of a container the run created. plan.json and checkpoint.md are never
 written: the stamp hashes them.
 
 `check` prints `findings: none`, or `findings:` and one finding per line, in this order:
@@ -58,7 +59,9 @@ wait for them and the human QA pass last:
   description: write it whole, after the tickets      with a plan.json and a container
   started: <ISO 8601>                   when the first run of this folder started
 
-`create container` reads `find, then create container` like a ticket. When the save fails it prints no work.
+`create container` reads `find, then create container` like a ticket. A title that an earlier yes had the ticket
+created with, saving no key, follows as ` (or: <earlier title>)`, one for each: a ticket under one of them is this
+ticket. When the save fails it prints no work.
 
 `key` saves a ticket's key, prints `filed <ticket> as <KEY>`, records the cost row and saves. It writes nothing
 without a logged yes and a `start`, for a ticket there is nothing to file for, for a ticket that has another key,
@@ -244,8 +247,9 @@ def read_filed(shape):
     filed = checkpoint.read_json(path, raw)
     for group in filed.values():
         if not (isinstance(group, dict) and isinstance(group.get("started", ""), str)
-                and isinstance(group.get("keys"), dict)
-                and all(isinstance(key, str) for key in group["keys"].values())):
+                and isinstance(group.get("keys"), dict) and isinstance(group.get("titles", {}), dict)
+                and all(isinstance(value, str)
+                        for value in (*group["keys"].values(), *group.get("titles", {}).values()))):
             raise Unreadable(f"{path}: not the keys of filed tickets")
     return filed
 
@@ -268,11 +272,15 @@ def current(shape):
     return checkpoint.read_checkpoint(shape).digest[:12]
 
 
+def earlier_yeses(filed, checked):
+    """The group of every other yes, the oldest first."""
+    return sorted((group for name, group in filed.items() if name != checked),
+                  key=lambda group: group.get("started", ""))
+
+
 def keys_of_earlier_yeses(filed, checked):
     """{ticket: key} of every other yes, the latest winning."""
-    groups = sorted((group for name, group in filed.items() if name != checked),
-                    key=lambda group: group.get("started", ""))
-    return {ticket: key for group in groups for ticket, key in group["keys"].items()}
+    return {ticket: key for group in earlier_yeses(filed, checked) for ticket, key in group["keys"].items()}
 
 
 def keys_of(filed, checked):
@@ -456,6 +464,21 @@ def record(shape, facts):
         raise Refused(said.rsplit("shape-save: ", 1)[-1])
 
 
+def titles_to_create(facts, keys):
+    """{ticket: title} of what a run under this yes may still create."""
+    name = new_container(facts)
+    titles = {CONTAINER: name} if name else {}
+    titles.update({entry.name: entry.title for entry in to_file(facts) if not entry.key})
+    return {ticket: title for ticket, title in titles.items() if ticket not in keys}
+
+
+def with_earlier_titles(filed, checked, ticket, title):
+    """`title`, then each other one that an earlier yes had `ticket` created with and saved no key for."""
+    earlier = dict.fromkeys(group["titles"][ticket] for group in earlier_yeses(filed, checked)
+                            if ticket in group.get("titles", {}) and ticket not in group["keys"])
+    return title + "".join(f" (or: {old})" for old in earlier if old != title)
+
+
 def work_lines(shape, facts, plan, filed, checked, resumed):
     keys = keys_of(filed, checked)
     lines = []
@@ -463,7 +486,8 @@ def work_lines(shape, facts, plan, filed, checked, resumed):
     if name and CONTAINER in keys:
         lines.append(f"done {CONTAINER}: {keys[CONTAINER]}")
     elif name:
-        lines.append(f"{'find, then create' if resumed else 'create'} {CONTAINER}: {name}")
+        titles = with_earlier_titles(filed, checked, CONTAINER, name)
+        lines.append(f"{'find, then create' if resumed else 'create'} {CONTAINER}: {titles}")
     for entry in filing_order(shape, facts, plan):
         if entry.kind not in FILE_KINDS:
             continue
@@ -473,7 +497,7 @@ def work_lines(shape, facts, plan, filed, checked, resumed):
             lines.append(f"update {entry.key} ({entry.name}): {entry.title}")
         else:
             verb = "find, then create" if resumed or entry.kind == "pass" else "create"
-            lines.append(f"{verb} {entry.name}: {entry.title}")
+            lines.append(f"{verb} {entry.name}: {with_earlier_titles(filed, checked, entry.name, entry.title)}")
     if plan and facts.fields["Container"].lower() != "none":
         lines.append("description: write it whole, after the tickets")
     lines.append(f"started: {min(group['started'] for group in filed.values() if 'started' in group)}")
@@ -487,9 +511,9 @@ def start(shape, args):
     checked, filed = current(shape), read_filed(shape)
     resumed = any("started" in group for group in filed.values())
     group = filed.setdefault(checked, {"keys": {}})
-    if "started" not in group:
-        group["started"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        write_filed(shape, filed)
+    group.setdefault("started", datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    group.setdefault("titles", {}).update(titles_to_create(facts, group["keys"]))
+    write_filed(shape, filed)
     try:
         record(shape, facts)
     except Refused as problem:
