@@ -110,15 +110,16 @@ other work, make `shape/<slug>` from `origin/main`, just fetched.
 
 1. **Remove the `review.json` of an earlier round**, or `check` could stamp
    text nobody reviewed. **Write the files** in `<folder>`: `plan.json` where
-   the table says so (`plan.md`), then `checkpoint.md` from the template
-   above. Its cost line reads `Spent so far: at least $<amount> of a $<target>
+   the table says so (`plan.md`), `facts.md` (`filing.md`, "The facts"), then
+   `checkpoint.md` from the template above. Its cost line reads `Spent so far: at least $<amount> of a $<target>
    target, before the review`, with the total `scripts/session-cost` prints.
    When the session did other work before this playbook (a `next-wave` that
    `ship-task` starts, say), take it from `scripts/session-cost --since <when
    the playbook started, ISO 8601>`. When it exits 2, write `Spent so far: not
    measured, <its reason>`, never a guess.
 2. **Run `scripts/checkpoint check <folder>`** once and fix everything it
-   prints except what it says about `review.json` or a reviewer. Then **run
+   prints except what it says about `review.json` or a reviewer, and run
+   `scripts/shape-filing check <folder>` and fix what it prints. Then **run
    `scripts/checkpoint hash <folder>`** and keep the value: the review is
    tied to it.
 3. **Run the review** (below) and wait for every report.
@@ -202,9 +203,10 @@ From interrogate take only its standard for a finding: proven by a run or by
 a quoted line. Do not take its fan-out or its worktrees.
 
 Look for a rule, principle or checklist row that a commitment breaks, a claim
-nothing supports, and a diagram that does not match the text. In a cut, also
-look for a missing seam, a hidden dependency, a slice that skips a real part,
-and an item that advances no criterion.
+nothing supports, a diagram that does not match the text, and an entry of
+facts.md that does not match checkpoint.md. In a cut, also look for a missing
+seam, a hidden dependency, a slice that skips a real part, and an item that
+advances no criterion.
 
 Report each finding with a title, the evidence and what is expected, or "no
 findings".

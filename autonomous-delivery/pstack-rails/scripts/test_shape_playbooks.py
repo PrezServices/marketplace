@@ -19,6 +19,9 @@ GUARD = os.path.join(PLUGIN, "hooks", "guard-agent.py")
 loader = SourceFileLoader("pstack_rails_checkpoint", os.path.join(HERE, "checkpoint"))
 checkpoint = module_from_spec(spec_from_loader(loader.name, loader))
 loader.exec_module(checkpoint)
+loader = SourceFileLoader("pstack_rails_shape_filing", os.path.join(HERE, "shape-filing"))
+shape_filing = module_from_spec(spec_from_loader(loader.name, loader))
+loader.exec_module(shape_filing)
 
 # The playbook whose table holds each first line.
 OWNS = {
@@ -374,9 +377,11 @@ def workspace(base):
     return root, config, pstack
 
 
-def guard_allows(root, config, prompt):
-    payload = json.dumps({"tool_name": "Agent", "tool_input": {
-        "subagent_type": "general-purpose", "model": "sonnet", "effort": "high", "prompt": prompt}})
+def guard_allows(root, config, prompt, **call):
+    """`call` replaces fields of the Agent call; None leaves one out."""
+    given = {"subagent_type": "general-purpose", "model": "sonnet", "effort": "high", "prompt": prompt, **call}
+    payload = json.dumps({"tool_name": "Agent",
+                          "tool_input": {name: value for name, value in given.items() if value is not None}})
     done = subprocess.run([sys.executable, GUARD], input=payload, capture_output=True, text=True, timeout=20,
                           env={**os.environ, "CLAUDE_PROJECT_DIR": root, "CLAUDE_CONFIG_DIR": config})
     if done.returncode:
@@ -477,7 +482,141 @@ def the_waves_diagram_of_graph_passes_check(base):
                               [("waves", drawn.stdout)], empty)
 
 
+# Filing: facts.md, the helper's brief and create-task's filing mode
+
+FILING = "Filing the tickets"
+
+
+def every_playbook_writes_the_facts_and_files_from_them(base):
+    problems = []
+    append, log, save = "`scripts/session-cost --append`", "`scripts/checkpoint log`", "`scripts/shape-save`"
+    for playbook in OWNS:
+        text = flat(read(PLAYBOOKS, playbook))
+        filed = f'`../filing.md`, "{FILING}"'
+        if "`facts.md`" not in text and "**Write the facts**" not in text:
+            problems.append(f"{playbook} does not say what facts.md holds")
+        elif min(text.find("`facts.md`") % len(text), text.find("**Write the facts**") % len(text)) > text.index(append):
+            problems.append(f"{playbook}: the facts come after the checkpoint")
+        if filed not in text:
+            problems.append(f"{playbook} does not file from the folder")
+        elif not (text.index(save, text.index(log)) < text.index(filed) < text.rindex(append)):
+            problems.append(f"{playbook}: want the log, shape-save, the filing, then the last session-cost")
+        if "create-task` stands" in text or "through `create-task`" in text:
+            problems.append(f"{playbook} still writes a ticket itself")
+    return problems
+
+
+def the_checkpoint_steps_check_the_facts(base):
+    text = section("levels.md", "Showing a checkpoint")
+    facts, check = '`facts.md` (`filing.md`, "The facts")', "`scripts/shape-filing check <folder>`"
+    problems = holds(text, facts, check)
+    if not problems and not (text.index(facts) < text.index(check) < text.index("`scripts/checkpoint hash")):
+        problems.append("want facts.md written, then checked, then the hash")
+    return problems + holds(section("levels.md", "The review"), "an entry of facts.md that does not match checkpoint.md")
+
+
+def the_filing_step_stops_without_a_yes_and_names_its_model(base):
+    text = section("filing.md", FILING)
+    check, agent = "`scripts/shape-filing check <folder> --yes`", "Make one `Agent` call"
+    problems = holds(text, check, agent, "stop: start no helper", "With no logged yes", "nothing is filed",
+                     '`subagent_type: "pstack:poteto-agent"`', "`model` and `effort` passed", "`shape filing` line",
+                     "`sonnet high` when that line is missing", "nothing from the conversation",
+                     "writes nothing to the tracker", "one more fresh helper", "no third", "Finished or not",
+                     "`scripts/session-cost --append`", "`scripts/shape-save`", "reach `main`")
+    if not problems and text.index(check) > text.index(agent):
+        problems.append("the helper is started before the yes is checked")
+    return problems
+
+
+def filing_brief(root="<root>", slug="<slug>", pstack="<pstack>", plugin="<plugin>", adapter="<adapter>"):
+    lines = read(SHAPE, "filing.md").split("\n")
+    if lines.count("```text") != 1:
+        raise RuntimeError("filing.md no longer holds one text fence")
+    start = lines.index("```text") + 1
+    brief = "\n".join(lines[start:lines.index("```", start)]) + "\n"
+    for name, value in (("<root>", root), ("<slug>", slug), ("<pstack>", pstack), ("<plugin>", plugin),
+                        ("<adapter>", adapter)):
+        brief = brief.replace(name, value)
+    return brief
+
+
+def the_filing_brief_holds_paths_and_nothing_from_the_conversation(base):
+    brief = filing_brief()
+    named = set(re.findall(r"<[^<>\n]*>", brief))
+    problems = [] if named <= {"<root>", "<slug>", "<pstack>", "<plugin>", "<adapter>"} else [
+        f"the brief has other placeholders: {sorted(named)}"]
+    problems += holds(brief, "<pstack>/skills/poteto-mode/SKILL.md", "<plugin>/skills/create-task/SKILL.md",
+                      "Shape folder: <root>/.pstack-rails/shapes/<slug>", "<root>/.pstack-rails/config.md",
+                      "Tracker adapter: <adapter>", "<plugin>/skills/shape/ticket-rules.md", "Start no helpers",
+                      "$1.50")
+    root, _, pstack = workspace(base)
+    filled_in = filing_brief(root, SLUG, pstack, PLUGIN, os.path.join(PLUGIN, "trackers", "linear.md"))
+    problems += [f"{path} is not there" for path in re.findall(rf"{re.escape(PLUGIN)}/\S+", filled_in)
+                 if not os.path.exists(path)]
+    return problems
+
+
+def the_guard_takes_the_filing_call_only_with_model_and_effort(base):
+    root, config, pstack = workspace(base)
+    brief = filing_brief(root, SLUG, pstack, PLUGIN, "adapter.md")
+    agent = {"subagent_type": "pstack:poteto-agent"}
+    problems = [] if guard_allows(root, config, brief, **agent) else ["the guard refuses the filing call"]
+    return problems + [f"the guard allows the call without {field}" for field in ("model", "effort")
+                       if guard_allows(root, config, brief, **agent, **{field: None})]
+
+
+def the_facts_template_is_what_the_script_reads(base):
+    lines = read(SHAPE, "filing.md").split("\n")
+    start = lines.index("````markdown") + 1
+    template = "\n".join(lines[start:lines.index("````", start)]) + "\n"
+    for name, value in (
+            ('<new "<name>" | the key or URL of the open one | none>', 'new "Sync"'),
+            ('--project <name> --playbook <name> --level "<level>" --target <usd>',
+             '--project sync --playbook change --level "Change" --target 3'),
+            ("<full | stub | setup | pass | none>", "full"),
+            ("Key: <the tracker key, only when the ticket is already in the tracker>\n", ""),
+            ("### <ticket>: <title>", "### A: Keep one store")):
+        if name not in template:
+            return [f"the template no longer holds {name!r}"]
+        template = template.replace(name, value)
+    for part in shape_filing.PARTS:
+        template = template.replace(f"#### {part}\n", f"#### {part}\n\n- one\n\n")
+    template = re.sub(r"<[^<>\n]*>", "text", template)
+    folder = os.path.join(base, ".pstack-rails", "shapes", SLUG)
+    write(os.path.join(folder, "facts.md"), template)
+    write(os.path.join(folder, "checkpoint.md"), "Change: keep one store\n")
+    done = subprocess.run([os.path.join(HERE, "shape-filing"), "check", folder], capture_output=True, text=True,
+                          timeout=20)
+    problems = [] if done.stdout == "findings: none\n" else [f"check says {done.stdout}{done.stderr}"]
+    # Not `section`: the template's own headings would end it.
+    return problems + holds(flat(read(SHAPE, "filing.md")), *(f"| `{kind}` |" for kind in shape_filing.KINDS),
+                            "<" + " | ".join(shape_filing.KINDS) + ">")
+
+
+def create_task_has_a_filing_mode(base):
+    text = section(os.path.join("..", "create-task", "SKILL.md"), "Filing mode")
+    return holds(text, "shape-filing\" start <folder>`", "create nothing", "With no shape folder, none of this",
+                 "start no explorer and no helper", "**No second yes.**", "Never start `shape` or `next-wave`",
+                 "Each ticket** is created once", "with its full body", "body, labels, status, assignee, container and blockers",
+                 "key <folder> <ticket> <KEY>", "write it once, whole", "after the last ticket",
+                 "ask only for status, labels and blockers")
+
+
+def the_config_template_has_the_filing_line(base):
+    rows = [line for line in read(PLUGIN, "templates", "config.md").split("\n") if line.startswith("| `shape filing` |")]
+    ok = len(rows) == 1 and "`sonnet high`" in rows[0]
+    return [] if ok else [f"the template's `shape filing` row is {rows}"]
+
+
 CASES = [
+    every_playbook_writes_the_facts_and_files_from_them,
+    the_checkpoint_steps_check_the_facts,
+    the_filing_step_stops_without_a_yes_and_names_its_model,
+    the_filing_brief_holds_paths_and_nothing_from_the_conversation,
+    the_guard_takes_the_filing_call_only_with_model_and_effort,
+    the_facts_template_is_what_the_script_reads,
+    create_task_has_a_filing_mode,
+    the_config_template_has_the_filing_line,
     the_tables_match_the_script,
     a_table_that_differs_is_found,
     the_prose_names_no_other_diagram,

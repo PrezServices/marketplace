@@ -73,6 +73,10 @@ root. The other files of this skill name them by their short names.
 "${CLAUDE_PLUGIN_ROOT}/scripts/shape-check" < <folder>/plan.json
 "${CLAUDE_PLUGIN_ROOT}/scripts/shape-link" '<idea>' <owner/repo>...
 "${CLAUDE_PLUGIN_ROOT}/scripts/shape-save" <folder>
+"${CLAUDE_PLUGIN_ROOT}/scripts/shape-filing" check <folder> [--yes]
+"${CLAUDE_PLUGIN_ROOT}/scripts/shape-filing" start <folder>
+"${CLAUDE_PLUGIN_ROOT}/scripts/shape-filing" key <folder> <ticket> <key>
+"${CLAUDE_PLUGIN_ROOT}/scripts/shape-filing" plan <folder>
 ```
 
 Quote the idea so the shell leaves `$`, quotes and backticks as they are.
@@ -130,6 +134,10 @@ checkpoint for the whole system.
 Each playbook writes its tickets by `ticket-rules.md`. Read it before
 drafting a commitment, not after.
 
+A playbook does not write its tickets itself. It puts their facts in the
+folder before the checkpoint, and after the yes one fresh helper files them
+(`filing.md`).
+
 ## Handing over
 
 **Hand over** is one step with two parts, done together in one tracker
@@ -137,7 +145,9 @@ update: move the ticket to the status the config maps to `ready` (such as
 Todo), and add the config's `Ready cue` label (such as `ready-for-dev`).
 Read the ticket back and check that both are there. A ticket with only one
 of the two is not handed over. When the config has no `Ready cue`, or it
-says `none`, move the status alone and say so in one line.
+says `none`, move the status alone and say so in one line. For a ticket filed
+from the folder, the filing helper does both in the create call, and reads
+status, labels and blockers back once.
 
 Hand over only a ticket that `create-task` wrote in full and whose
 commitment has the person's yes. Never a stub: it stays in `backlog` with no
@@ -178,7 +188,9 @@ After the hand-over, or after a logged `no`, one PR takes the shape's files to
    still has the landed one.
 
 A run that ends with neither a hand-over nor a logged `no` lands nothing: what
-it saved stays on its branch, and its reply says what it spent.
+it saved stays on its branch, and its reply says what it spent. A run that
+started filing is not such a run, also when filing stopped halfway: land it, so
+that its keys, its answer and its cost reach `main` (`filing.md`).
 
 ## Anti-patterns
 
@@ -188,6 +200,9 @@ it saved stays on its branch, and its reply says what it spent.
 - Two questions in one message at level 0
 - A video nobody asked for
 - A full ticket for work that cannot start yet
+- An approved ticket written by the planning session and not by a filing helper
+- A filing helper started with no logged yes for the folder's stamp
+- Text of the conversation in a filing helper's brief
 - A ticket or stub that advances no north star criterion
 - Anything but one diagram of each required kind, none beyond them
 - A playbook step that builds, branches or opens a PR, other than the shape's

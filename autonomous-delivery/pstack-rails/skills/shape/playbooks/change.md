@@ -21,7 +21,12 @@ feature, a setting.
    `create-task`'s rules and `../ticket-rules.md` (logic in the service, one
    repo, criteria the builder can check, no GitHub Actions checks or crons).
    In a shaped project, name the north star criterion the change advances.
-   When it advances none, say so at the checkpoint.
+   When it advances none, say so at the checkpoint. In a shaped project also
+   run `next-wave.md`, steps 1 and 2, with this ticket in the plan, and show at
+   the checkpoint a flag it adds.
+   The commitment goes in `facts.md` (`../filing.md`) as one entry, `File:
+   full`, with its Paths and Known facts. Its `Container:` is the project's
+   key, or `none`.
 3. **Draw `before` and `after`**: two small flowcharts of what the change
    touches, as it works now and as it will.
 4. **Offer a design review** when a trigger in `system.md` applies. The offer
@@ -32,10 +37,10 @@ feature, a setting.
    Change --target 3`), `scripts/checkpoint check`, `scripts/shape-save`, then
    the reply. This is the only yes a change needs.
 6. Log the answer with `scripts/checkpoint log`, then `scripts/shape-save`. On
-   the yes, write the ticket in full through `create-task`, as that skill
-   stands, and hand it over (`../SKILL.md`, "Handing over"): the `ready`
-   status and the ready cue in the same step (such as Todo and
-   `ready-for-dev`).
+   the yes, file it from the folder (`../filing.md`, "Filing the tickets").
+   The helper writes it in full and hands it over (`../SKILL.md`, "Handing
+   over"): the `ready` status and the ready cue in the same step (such as Todo
+   and `ready-for-dev`).
    A ticket filed into a shaped project is
    then added to its plan by `next-wave.md`, step 7. That asks for no second
    yes unless it stops the wave being routine.
