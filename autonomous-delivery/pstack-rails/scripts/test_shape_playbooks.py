@@ -215,11 +215,13 @@ def shape_keeps_and_lands_its_own_files(base):
                       "A run that ends with neither a hand-over nor a logged `no` lands its cost and nothing else",
                       "`scripts/shape-save --cost`", "Its folder and its checkpoint rows stay on the shape's branch",
                       "A checkpoint that still waits for its answer has not ended the run",
-                      "A run that ends before it has a folder does the same",
+                      "When the cost PR conflicts",
+                      "A run that ends before it has a folder lands its cost alone too, with "
+                      "`scripts/session-cost --append` and `scripts/shape-save --cost`",
                       "puts back the uncommitted `.pstack-rails/costs.tsv`",
                       "When it prints `nothing to save`, close the PR, since `main` has the cost",
-                      "A session that only answered with the cloud link, or stopped because there is no tracker, is not "
-                      "a run and lands nothing")
+                      "A session that only answered with the cloud link, or stopped because there is no tracker, is "
+                      "not a run and lands nothing")
     problems += holds(section("SKILL.md", "Scripts"), 'scripts/shape-save" --cost')
     for name in sorted(OWNS):
         playbook = flat(read(PLAYBOOKS, name))
