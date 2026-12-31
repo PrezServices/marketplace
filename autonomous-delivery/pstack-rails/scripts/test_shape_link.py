@@ -61,7 +61,10 @@ def query(done):
     out = done.stdout
     if done.returncode or done.stderr or not out.startswith("https://claude.ai/code?") or out.count("\n") != 1:
         return None
-    found = parse_qs(urlsplit(out.strip()).query, strict_parsing=True)
+    try:
+        found = parse_qs(urlsplit(out.strip()).query, strict_parsing=True)
+    except ValueError:
+        return None
     return {name: values[0] if len(values) == 1 else values for name, values in found.items()}
 
 

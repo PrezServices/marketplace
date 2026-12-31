@@ -375,6 +375,8 @@ def a_branch_behind_origin_is_refused_before_committing(base):
     problems += refused(save(root), 1, "merge origin/shape/a")
     if git("rev-parse", "HEAD", cwd=root) != head:
         problems.append("it committed")
+    if problems:
+        return problems
     git("stash", "-q", cwd=root)
     git("merge", "-q", "origin/shape/a", cwd=root)
     git("stash", "pop", "-q", cwd=root)
