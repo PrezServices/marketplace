@@ -1,0 +1,427 @@
+#!/usr/bin/env python3
+"""Usage: session-cost [transcript] [--since <time>] [--agent <id>]
+       session-cost [transcript] --append --project <name> --playbook <name> --level <text> --target <usd>
+Prices a Claude Code session from its transcript, helpers included. With no transcript it takes the current
+session's own: <config>/projects/*/$CLAUDE_CODE_SESSION_ID.jsonl, where <config> is $CLAUDE_CONFIG_DIR or ~/.claude.
+Helpers are the agent-<id>.jsonl files anywhere under <transcript without .jsonl>/subagents/. A message counts once,
+by its id, with the usage of its last line. Where that usage lists `iterations`, each entry is priced on its own, at
+the model it names or else the message's, in place of the top level.
+
+  --since <time>  count only what came after it: ISO 8601, UTC when it has no offset
+  --agent <id>    count one helper, without what its file repeats from the main transcript
+  --append        also write the session's row to .pstack-rails/costs.tsv of the workspace that holds the current
+                  folder, in place of the row the session already has. The row records the whole session, so it takes
+                  neither --since nor --agent
+
+Prints one line per model, in name order, then the total:
+
+  <model>: input <n>, 5m cache write <n>, 1h cache write <n>, cache read <n>, output <n>, $<usd>
+  Total: at least $<usd>, <n> compactions not counted
+  logged <session> in <path>                  only with --append
+
+USD is rounded down to cents. The total is a floor: a compaction that the harness makes and small side calls have no
+usage record; in a turn that a fallback model answered, a `message` entry with no output or no model is left out, as it
+may be unbilled or another model's; that whole turn, and advisor and compaction entries, take standard prices even when
+fast; usage with no output in a message that ended in a refusal is left out, as it may be unbilled; and US-only
+inference (1.1x) and web search fees are not priced.
+
+Exit: 0 printed; 2 input it cannot read, a model with no price or a bad argument, with nothing on stdout and
+`session-cost: <reason>` on stderr.
+"""
+import argparse
+import datetime
+import fcntl
+import glob
+import json
+import math
+import os
+import re
+import shutil
+import sys
+from collections import namedtuple
+from decimal import ROUND_DOWN, Decimal
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hooks"))
+from _decisions import clean
+
+# Read from https://platform.claude.com/docs/en/about-claude/pricing
+PRICES_READ = "2026-12-31"
+# USD per million tokens, in the order of COLUMNS. `fast`: the model has a fast mode, at twice each price. `long`: the
+# prices of a part whose prompt (all but its output) is over LONG_PROMPT tokens.
+COLUMNS = ("input", "5m cache write", "1h cache write", "cache read", "output")
+Price = namedtuple("Price", "rates fast long", defaults=(False, None))
+LONG_PROMPT = 100_000
+# Far over any real count; past about 10**28 Decimal cannot round the total to cents.
+TOKEN_LIMIT = 10**15
+PRICES = {
+    "claude-fable-5-2": Price("8 10 16 0.20 40", fast=True),
+    "claude-mythos-5-2": Price("8 10 16 0.20 40", fast=True),
+    "claude-fable-5-1": Price("10 12.50 20 0.25 50"),
+    "claude-mythos-5-1": Price("10 12.50 20 0.25 50"),
+    "claude-fable-5": Price("10 12.50 20 1 50"),
+    "claude-mythos-5": Price("10 12.50 20 1 50"),
+    "claude-opus-5-6": Price("4 5 8 0.20 20", fast=True),
+    "claude-opus-5-5": Price("4 5 8 0.20 20", fast=True),
+    "claude-opus-5": Price("5 6.25 10 0.50 25", fast=True),
+    "claude-opus-4-8": Price("5 6.25 10 0.50 25"),
+    "claude-opus-4-7": Price("5 6.25 10 0.50 25"),
+    "claude-opus-4-6": Price("5 6.25 10 0.50 25"),
+    "claude-opus-4-5": Price("5 6.25 10 0.50 25"),
+    "claude-opus-4-1": Price("15 18.75 30 1.50 75"),
+    "claude-opus-4": Price("15 18.75 30 1.50 75"),
+    "claude-sonnet-5-6": Price("2 2.50 4 0.10 10"),
+    "claude-sonnet-5-5": Price("2 2.50 4 0.10 10"),
+    "claude-sonnet-5": Price("2 2.50 4 0.20 10"),
+    "claude-sonnet-4-6": Price("3 3.75 6 0.30 15"),
+    "claude-sonnet-4-5": Price("3 3.75 6 0.30 15"),
+    "claude-sonnet-4": Price("3 3.75 6 0.30 15"),
+    "claude-haiku-5-5": Price("0.10 0.125 0.20 0.01 0.50", long="0.50 0.625 1 0.05 2.50"),
+    "claude-haiku-4-5": Price("1 1.25 2 0.10 5"),
+}
+
+LEDGER_HEADER = "\t".join(("date", "session", "project", "playbook", "level", "models", "usd", "target"))
+LEDGER_FLAGS = ("project", "playbook", "level", "target")
+AGENT_ID = re.compile(r"[A-Za-z0-9_-]+")
+MODEL_DATE = re.compile(r"-[0-9]{8}\Z")
+
+# What is priced on its own: one entry of a message's `usage.iterations`, or its top level. `tokens` is in the order of
+# COLUMNS.
+Part = namedtuple("Part", "model tokens fast")
+
+
+class Unreadable(Exception):
+    pass
+
+
+class Parser(argparse.ArgumentParser):
+    def __init__(self, **options):
+        super().__init__(add_help=False, allow_abbrev=False, **options)
+
+    def error(self, message):
+        raise Unreadable(f"bad arguments: {message}")
+
+
+def parse_time(text):
+    """An aware datetime for an ISO 8601 `text`, in UTC when it names no offset; None for anything else."""
+    try:
+        # Python before 3.11 does not read `Z`.
+        stamp = datetime.datetime.fromisoformat(re.sub(r"[Zz]\Z", "+00:00", text))
+    except (TypeError, ValueError):
+        return None
+    return stamp if stamp.tzinfo else stamp.replace(tzinfo=datetime.timezone.utc)
+
+
+def parse_args(argv):
+    parser = Parser(prog="session-cost")
+    parser.add_argument("transcript", nargs="?")
+    parser.add_argument("--since")
+    parser.add_argument("--agent")
+    parser.add_argument("--append", action="store_true")
+    for name in LEDGER_FLAGS:
+        parser.add_argument(f"--{name}")
+    args = parser.parse_args(argv)
+    if args.since is not None:
+        since = parse_time(args.since)
+        if since is None:
+            raise Unreadable(f"bad arguments: --since is not an ISO 8601 time: {args.since}")
+        args.since = since
+    if args.agent is not None and not AGENT_ID.fullmatch(args.agent):
+        raise Unreadable(f"bad arguments: --agent is not an agent id: {args.agent}")
+    if not args.append:
+        for name in LEDGER_FLAGS:
+            if getattr(args, name) is not None:
+                raise Unreadable(f"bad arguments: --{name} needs --append")
+        return args
+    if args.agent is not None:
+        raise Unreadable("bad arguments: --append records the whole session, so it takes no --agent")
+    if args.since is not None:
+        raise Unreadable("bad arguments: --append records the whole session, so it takes no --since")
+    for name in LEDGER_FLAGS:
+        value = getattr(args, name)
+        if value is None:
+            raise Unreadable(f"bad arguments: --append needs --{name}")
+        if not clean(value):
+            raise Unreadable(f"bad arguments: --{name} is blank")
+        try:
+            value.encode()
+        except UnicodeEncodeError:
+            raise Unreadable(f"bad arguments: --{name} is not UTF-8")
+    try:
+        target = float(args.target)
+    except ValueError:
+        target = math.nan
+    if not (math.isfinite(target) and target > 0):
+        raise Unreadable(f"bad arguments: --target is not a number over 0: {args.target}")
+    return args
+
+
+def own_transcript():
+    session = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    if not session:
+        raise Unreadable("CLAUDE_CODE_SESSION_ID is not set: pass the transcript's path")
+    config = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+    projects = os.path.join(config, "projects")
+    paths = sorted(glob.glob(os.path.join(glob.escape(projects), "*", glob.escape(session) + ".jsonl")))
+    if not paths:
+        raise Unreadable(f"no transcript of session {session} under {projects}: pass its path")
+    if len(paths) > 1:
+        raise Unreadable(f"several transcripts of session {session}, pass one: {', '.join(paths)}")
+    return paths[0]
+
+
+def helper_files(transcript):
+    def refuse(error):
+        raise Unreadable(f"cannot read {error.filename}: {error.strerror}")
+
+    folder = os.path.join(transcript.removesuffix(".jsonl"), "subagents")
+    if not os.path.isdir(folder):
+        return []
+    return sorted(os.path.join(root, name) for root, _, names in os.walk(folder, onerror=refuse)
+                  for name in names if name.startswith("agent-") and name.endswith(".jsonl"))
+
+
+def json_rows(path):
+    """(line number, object) for each line of the file that holds a JSON object."""
+    try:
+        with open(path, "rb") as handle:
+            for number, line in enumerate(handle, 1):
+                if not line.strip():
+                    continue
+                try:
+                    row = json.loads(line.decode())
+                except (ValueError, RecursionError):
+                    # A last line with no newline is one the session is still writing.
+                    if not line.endswith(b"\n"):
+                        continue
+                    raise Unreadable(f"{path}:{number}: not JSON")
+                if isinstance(row, dict):
+                    yield number, row
+    except OSError as error:
+        raise Unreadable(f"cannot read {path}: {error.strerror}")
+
+
+def token_count(usage, field, where, optional=False):
+    value = usage.get(field)
+    if value is None and optional:
+        return 0
+    # `type`, not isinstance: true is not a count.
+    if type(value) is not int or not 0 <= value < TOKEN_LIMIT:
+        raise Unreadable(f"{where}: {field} is not a count of tokens")
+    return value
+
+
+def read_tokens(usage, where):
+    """The counts of a usage object or of one of its iterations, in the order of COLUMNS."""
+    written = token_count(usage, "cache_creation_input_tokens", where, optional=True)
+    split = usage.get("cache_creation")
+    if split is None:
+        if written:
+            raise Unreadable(f"{where}: no cache_creation splits the {written} cache write tokens into 5m and 1h")
+        writes = (0, 0)
+    elif not isinstance(split, dict):
+        raise Unreadable(f"{where}: cache_creation is not an object")
+    else:
+        writes = tuple(token_count(split, f"ephemeral_{ttl}_input_tokens", where, optional=True)
+                       for ttl in ("5m", "1h"))
+        if usage.get("cache_creation_input_tokens") is not None and sum(writes) != written:
+            raise Unreadable(f"{where}: cache_creation adds up to {sum(writes)}, not the {written} cache write tokens")
+    return (token_count(usage, "input_tokens", where), *writes,
+            token_count(usage, "cache_read_input_tokens", where, optional=True),
+            token_count(usage, "output_tokens", where))
+
+
+def read_message(message, where):
+    """The parts of one assistant message: its `usage.iterations`, or else the top level of its usage."""
+    usage, model = message["usage"], message.get("model")
+    if not (isinstance(usage, dict) and isinstance(model, str) and isinstance(message.get("id"), str)):
+        raise Unreadable(f"{where}: an assistant message needs a string id, a string model and a usage object")
+    # A refusal with no output may be unbilled, and no field says whether it was.
+    refused = message.get("stop_reason") == "refusal"
+    # `speed` is that of the attempt that opened the stream: it says nothing about advisor or compaction entries, nor,
+    # after a fallback, about which `message` entries are that attempt's.
+    fast = usage.get("speed") == "fast"
+    entries = usage.get("iterations")
+    if entries is not None and not isinstance(entries, list):
+        raise Unreadable(f"{where}: iterations is not a list")
+    if not entries:
+        tokens = read_tokens(usage, where)
+        return [] if refused and not tokens[-1] else [Part(MODEL_DATE.sub("", model), tokens, fast)]
+    if not all(isinstance(entry, dict) for entry in entries):
+        raise Unreadable(f"{where}: an iteration is not an object")
+    fell_back = any(entry.get("type") == "fallback_message" for entry in entries)
+    parts = []
+    for entry in entries:
+        named, kind = entry.get("model"), entry.get("type")
+        if not (named is None or isinstance(named, str)):
+            raise Unreadable(f"{where}: an iteration's model is not a string")
+        tokens = read_tokens(entry, where)
+        # After a fallback such an entry may be a declined attempt: with no output it may be unbilled, and no field says
+        # whether it was; with no model it cannot take the price of the model that answered.
+        if fell_back and kind == "message" and (named is None or not tokens[-1]):
+            continue
+        if refused and not tokens[-1]:
+            continue
+        parts.append(Part(MODEL_DATE.sub("", model if named is None else named), tokens,
+                          fast and kind == "message" and not fell_back))
+    return parts
+
+
+def records(path):
+    """(key, row, where, parts) for each priced line and each compaction, whose parts are None."""
+    for number, row in json_rows(path):
+        where = f"{path}:{number}"
+        if row.get("type") == "system" and row.get("subtype") == "compact_boundary":
+            uuid = row.get("uuid")
+            yield ("compaction", uuid if isinstance(uuid, str) else where), row, where, None
+        elif row.get("type") == "assistant":
+            message = row.get("message")
+            if isinstance(message, dict) and message.get("usage") is not None:
+                parts = read_message(message, where)
+                yield ("message", message["id"]), row, where, parts
+
+
+def is_after(row, since, where):
+    stamp = parse_time(row.get("timestamp"))
+    if stamp is None:
+        raise Unreadable(f"{where}: no readable timestamp, so --since cannot place it")
+    return stamp > since
+
+
+def select(paths, since):
+    """{key: parts, None for a compaction} of the lines after `since`. A later line replaces an earlier one."""
+    found = {}
+    for path in paths:
+        for key, row, where, parts in records(path):
+            if since is None or is_after(row, since, where):
+                found[key] = parts
+    return found
+
+
+def counted(transcript, since, agent):
+    if next(json_rows(transcript), None) is None:
+        raise Unreadable(f"{transcript}: no JSON rows")
+    helpers = helper_files(transcript)
+    if agent is None:
+        # A forked helper repeats its parent's messages, so the main transcript is read last and its lines stand.
+        return select([*helpers, transcript], since)
+    own = [path for path in helpers if os.path.basename(path) == f"agent-{agent}.jsonl"]
+    if not own:
+        raise Unreadable(f"no helper {agent} in this session")
+    repeated = select([transcript], None)
+    return {key: parts for key, parts in select(own, since).items() if key not in repeated}
+
+
+def cost(part):
+    """The USD of one part, or None when PRICES has no price for it."""
+    price = PRICES.get(part.model)
+    if price is None or (part.fast and not price.fast):
+        return None
+    *prompt, _ = part.tokens
+    rates = price.long if price.long and sum(prompt) > LONG_PROMPT else price.rates
+    usd = sum(tokens * Decimal(rate) for tokens, rate in zip(part.tokens, rates.split())) / 1_000_000
+    return usd * 2 if part.fast else usd
+
+
+def by_model(parts):
+    """{model: (tokens, usd)} summed over `parts`."""
+    summed, unpriced = {}, set()
+    for part in parts:
+        # The harness writes an error text of its own as a `<synthetic>` message that used no tokens.
+        if part.model == "<synthetic>" and not any(part.tokens):
+            continue
+        usd = cost(part)
+        if usd is None:
+            unpriced.add(part.model + (" in fast mode" if part.fast and part.model in PRICES else ""))
+            continue
+        tokens, spent = summed.get(part.model, ((0,) * len(COLUMNS), Decimal(0)))
+        summed[part.model] = (tuple(map(sum, zip(tokens, part.tokens))), spent + usd)
+    if unpriced:
+        raise Unreadable(f"no price for {', '.join(sorted(unpriced))} (prices read {PRICES_READ})")
+    return summed
+
+
+def cents(usd):
+    return str(usd.quantize(Decimal("0.01"), rounding=ROUND_DOWN))
+
+
+def workspace_root():
+    folder = os.getcwd()
+    while not os.path.isdir(os.path.join(folder, ".pstack-rails")):
+        parent = os.path.dirname(folder)
+        if parent == folder:
+            raise Unreadable("no .pstack-rails folder here or above, so --append has no ledger")
+        folder = parent
+    return folder
+
+
+def write_row(path, session, row):
+    """Put `row` where the session's row is, or at the end. Every other row keeps its bytes."""
+    lock = os.open(os.path.dirname(path), os.O_RDONLY)
+    try:
+        # Two sessions that append at once would each rewrite the file without the other's row.
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            with open(path, "rb") as handle:
+                old = handle.read()
+        except FileNotFoundError:
+            old = b""
+        lines = old.split(b"\n") if old else [LEDGER_HEADER.encode()]
+        if lines[0].rstrip(b"\r") != LEDGER_HEADER.encode():
+            raise Unreadable(f"{path} has another header")
+        if lines[-1]:
+            lines.append(b"")
+        mine = [index for index in range(1, len(lines) - 1) if lines[index].split(b"\t")[1:2] == [session.encode()]]
+        if mine:
+            end = b"\r" if lines[mine[0]].endswith(b"\r") else b""
+            lines[mine[0]] = row.encode() + end
+            for index in reversed(mine[1:]):
+                del lines[index]
+        else:
+            lines.insert(len(lines) - 1, row.encode())
+        temporary = f"{path}.{os.getpid()}.tmp"
+        try:
+            with open(temporary, "wb") as handle:
+                handle.write(b"\n".join(lines))
+            if os.path.exists(path):
+                shutil.copymode(path, temporary)
+            os.replace(temporary, path)
+        finally:
+            if os.path.lexists(temporary):
+                os.remove(temporary)
+    finally:
+        os.close(lock)
+
+
+def report(args):
+    """The lines to print. With --append the ledger is written first, so a ledger problem prints nothing."""
+    transcript = own_transcript() if args.transcript is None else args.transcript
+    found = counted(transcript, args.since, args.agent)
+    summed = by_model(part for parts in found.values() if parts is not None for part in parts)
+    compactions = sum(parts is None for parts in found.values())
+    lines = [f"{model}: " + ", ".join(f"{name} {count:,}" for name, count in zip(COLUMNS, tokens)) + f", ${cents(usd)}"
+             for model, (tokens, usd) in sorted(summed.items())]
+    total = cents(sum((usd for _, usd in summed.values()), Decimal(0)))
+    lines.append(f"Total: at least ${total}, {compactions} compaction{'' if compactions == 1 else 's'} not counted")
+    if args.append:
+        session = clean(os.path.basename(transcript).removesuffix(".jsonl"))
+        path = os.path.realpath(os.path.join(workspace_root(), ".pstack-rails", "costs.tsv"))
+        date = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+        cells = (date, session, args.project, args.playbook, args.level, ",".join(sorted(summed)), total, args.target)
+        write_row(path, session, "\t".join(clean(cell) for cell in cells))
+        lines.append(f"logged {session} in {path}")
+    return lines
+
+
+def main(argv):
+    sys.stdout.reconfigure(errors="backslashreplace")
+    try:
+        lines = report(parse_args(argv))
+    except (Unreadable, OSError) as problem:
+        print(f"session-cost: {clean(problem)}", file=sys.stderr)
+        return 2
+    print("\n".join(lines))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
