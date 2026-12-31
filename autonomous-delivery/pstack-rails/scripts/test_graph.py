@@ -14,10 +14,10 @@ GRAPH = os.path.join(HERE, "graph")
 Result = namedtuple("Result", "code out err")
 
 
-def run_graph(stdin):
+def run_graph(stdin, args=()):
     if not isinstance(stdin, (str, bytes)):
         stdin = json.dumps(stdin)
-    done = subprocess.run([GRAPH], input=stdin.encode() if isinstance(stdin, str) else stdin,
+    done = subprocess.run([GRAPH, *args], input=stdin.encode() if isinstance(stdin, str) else stdin,
                           capture_output=True, timeout=30)
     return Result(done.returncode, done.stdout.decode(), done.stderr.decode())
 
@@ -40,7 +40,7 @@ def lines(*texts):
     return "".join(text + "\n" for text in texts)
 
 
-Row = namedtuple("Row", "name stdin exit out err flags", defaults=(None, None, None, ()))
+Row = namedtuple("Row", "name stdin exit out err flags args", defaults=(None, None, None, (), ()))
 # exit: the code; when None it is 1 if the stdout (out, else flags) has flag lines, else 0. out: the whole stdout
 # as lines, or None to check only the flags section named by `flags` (empty: "flags: none"). stdout is always
 # empty on exit 2.
@@ -57,6 +57,10 @@ def fan(parent_kind, children, parent="A"):
 
 def invalid_json(name, stdin):
     return Row(name, stdin, exit=2, err=["invalid JSON"])
+
+
+def drawn(name, stdin, *source):
+    return Row(name, stdin, exit=0, out=list(source), args=("--mermaid",))
 
 
 CASES = [
@@ -212,11 +216,61 @@ CASES = [
                  '{"tickets": [{"key": "A", "kind": "feature", "blockedBy": [{"key": 2}]}]}'),
     invalid_json("invalid JSON: the shape is checked before the problems in the tickets",
                  '{"tickets": [{"key": "A", "kind": "epic"}, {"key": "A", "kind": "feature"}, {"kind": "feature"}]}'),
+    # --mermaid. The first row is the fixture: the whole source of one plan.
+    drawn("waves as subgraphs in natural key order, then an arrow per blocker with its artifact",
+          plan({**ticket("PRE-1", "scaffold"), "title": "Repo and gates"},
+               {"key": "PRE-2", "kind": "setup", "title": "  "},
+               {**feature("PRE-10", {"key": "PRE-1", "artifact": "deploy path"}), "title": "Sync"},
+               {**feature("PRE-9", {"key": "PRE-1", "artifact": "the port"}, {"key": "PRE-1", "artifact": "its fake"},
+                          {"key": "PRE-2", "artifact": ""}), "title": 7},
+               ticket("PRE-11", "integration", "PRE-10", {"key": "PRE-9"})),
+          'flowchart LR',
+          '  subgraph w1["Wave 1"]',
+          '    n1["PRE-1 Repo and gates [scaffold]"]',
+          '    n2["PRE-2 [setup]"]',
+          '  end',
+          '  subgraph w2["Wave 2"]',
+          '    n3["PRE-9"]',
+          '    n4["PRE-10 Sync"]',
+          '  end',
+          '  subgraph w3["Wave 3"]',
+          '    n5["PRE-11 [integration]"]',
+          '  end',
+          '  n1 -- "the port, its fake" --> n3',
+          '  n1 -- "deploy path" --> n4',
+          '  n2 --> n3',
+          '  n3 --> n5',
+          '  n4 -- "a" --> n5'),
+    drawn("what breaks a quoted label is escaped, and whitespace runs become one space",
+          plan({**feature('A"#1'), "title": "a <b>\n\tc #quot;"},
+               feature("B", {"key": 'A"#1', "artifact": '`db` "x" > y\r\nz #1'})),
+          'flowchart LR',
+          '  subgraph w1["Wave 1"]',
+          '    n1["A#quot;#35;1 a #lt;b#gt; c #35;quot;"]',
+          '  end',
+          '  subgraph w2["Wave 2"]',
+          '    n2["B"]',
+          '  end',
+          '  n1 -- "#96;db#96; #quot;x#quot; #gt; y z #35;1" --> n2'),
+    drawn("a key named end is only a label", plan(feature("end"), feature("subgraph", "end")),
+          'flowchart LR', '  subgraph w1["Wave 1"]', '    n1["end"]', '  end', '  subgraph w2["Wave 2"]',
+          '    n2["subgraph"]', '  end', '  n1 -- "a" --> n2'),
+    drawn("a blocker with no artifact is a plain arrow and no flag",
+          plan(feature("A"), feature("B", {"key": "A", "artifact": None})),
+          'flowchart LR', '  subgraph w1["Wave 1"]', '    n1["A"]', '  end', '  subgraph w2["Wave 2"]',
+          '    n2["B"]', '  end', '  n1 --> n2'),
+    Row("mermaid: an unreadable plan", "not json", exit=2, err=["invalid JSON"], args=("--mermaid",)),
+    Row("mermaid: a cycle", plan(feature("A", "B"), feature("B", "A")), exit=2, err=["cycle: A > B > A"],
+        args=("--mermaid",)),
+    Row("an unknown argument", plan(), exit=2, err=["graph: bad arguments: --waves (takes none, or --mermaid)"],
+        args=("--waves",)),
+    Row("a second argument", plan(), exit=2,
+        err=["graph: bad arguments: --mermaid x (takes none, or --mermaid)"], args=("--mermaid", "x")),
 ]
 
 
 def check(row):
-    result = run_graph(row.stdin)
+    result = run_graph(row.stdin, row.args)
     flagged = row.out[-1] != "flags: none" if row.out is not None else bool(row.flags)
     wanted_exit = row.exit if row.exit is not None else int(flagged)
     problems = []
