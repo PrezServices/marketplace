@@ -150,6 +150,7 @@ To remove it, or to switch delivery systems: `/pstack-rails:teardown`, then
 | `scripts/test_graph.py` | Drives `scripts/graph`: one case per flag and error, and properties on generated graphs |
 | `scripts/shape-check` | Reads a shaped project's plan as JSON and lists what it is missing; `--playbooks <dir>` lists each line of a playbook that builds |
 | `scripts/test_shape_check.py` | Drives `scripts/shape-check`: one case per finding, unreadable plan and bad argument |
+| `scripts/checkpoint`, `scripts/test_checkpoint.py` | Refuses a checkpoint without its diagrams and its review (`check`), logs the answer (`log`) and prints the reviewed hash (`hash`) |
 | `scripts/decide` | Appends a row to the decision log |
 | `scripts/review-verdict`, `scripts/test_review_verdict.py` | Records a review verdict with the change's patch-id; `check` says whether it still stands |
 | `scripts/contracts-match`, `scripts/test_contracts_match.py` | Picks blast-radius or normal review from `test-tiers.json` `contracts` and the changed files |
@@ -188,6 +189,7 @@ python3 hooks/test_pr_verification.py
 python3 scripts/test_sync.py
 python3 scripts/test_graph.py
 python3 scripts/test_shape_check.py
+python3 scripts/test_checkpoint.py
 python3 scripts/test_review_verdict.py
 python3 scripts/test_contracts_match.py
 python3 scripts/test_break_check.py
