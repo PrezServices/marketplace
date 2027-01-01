@@ -123,18 +123,27 @@ def lint(file, text, line_of=None):
 
 
 def refusals(source):
-    """(text, line_of) for each string argument of a deny(...) call in a hook's source. An f-string field reads
-    as a placeholder, and the line of a finding is the source line of the `git` it starts at."""
-    lines = source.split("\n")
-    for node in ast.walk(ast.parse(source)):
-        if not (isinstance(node, ast.Call) and getattr(node.func, "id", None) == "deny"):
+    """(text, line_of) for each string in a hook's source but its docstrings, since a refusal can be built from
+    any of them. An f-string is read once, its fields as placeholders, and the line of a finding is the source
+    line of the `git` it starts at."""
+    tree = ast.parse(source)
+    skipped = {id(node.body[0].value) for node in ast.walk(tree)
+               if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+               and ast.get_docstring(node) is not None}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.JoinedStr):
+            parts = node.values
+            skipped.update(map(id, parts))
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in skipped:
+            parts = [node]
+        else:
             continue
-        for arg in node.args:
-            parts = arg.values if isinstance(arg, ast.JoinedStr) else [arg]
-            text = "".join(str(part.value) if isinstance(part, ast.Constant) else "<field>" for part in parts)
-            gits = [number for number in range(arg.lineno, arg.end_lineno + 1)
-                    for _ in re.findall(r"\bgit\b", lines[number - 1])]
-            yield text, lambda at, text=text, gits=gits: gits[len(re.findall(r"\bgit\b", text[:at]))]
+        text = "".join(str(part.value) if isinstance(part, ast.Constant) else "<field>" for part in parts)
+        # In the source, the `git` of "\ngit" is glued to the escape's letter: blank the escapes to find it.
+        segment = ast.get_source_segment(source, node)
+        gits = [node.lineno + segment.count("\n", 0, match.start())
+                for match in re.finditer(r"\bgit\b", re.sub(r"\\[nt]", "  ", segment))]
+        yield text, lambda at, text=text, gits=gits: gits[len(re.findall(r"\bgit\b", text[:at]))]
 
 
 def commands(text):
@@ -225,7 +234,7 @@ for path in sorted(glob.glob(os.path.join(HERE, "*.py"))):
         for text, line_of in refusals(read(path)):
             refused.append(text)
             findings += lint(os.path.relpath(path, PLUGIN), text, line_of)
-check(any("git worktree add" in text for text in refused), "refusals: read no worktree command from any deny(...)")
+check(any("git worktree add" in text for text in refused), "refusals: read no worktree command from any hook")
 check(not findings, "shipped text:\n  " + "\n  ".join(findings))
 
 # (text, the lines the lint reports)
@@ -255,9 +264,17 @@ for text, lines in LINTED:
 SOURCE = '''deny(f"{sub}/ is a submodule folder. "
      f"Run `git -C {sub} status`, then "
      f"`git worktree add ../tickets/{sub} b`.")
-deny("`git worktree add <root>/tickets/b/server b`")'''
-got = [finding.split(": ")[0] for text, line_of in refusals(SOURCE) for finding in lint("h.py", text, line_of)]
-check(got == ["h.py:2", "h.py:3"], f"lint on refusals: want h.py:2 and h.py:3, got {got}")
+deny("`git worktree add <root>/tickets/b/server b`")
+RULE = "Run `git -C <repo> log`."
+def reason():
+    """Never run `git -C <repo> log`."""
+    return "Run `git -C <repo> log`."
+blocked("Run `git -C <repo> log`.")
+print("pstack-rails: blocked. "
+      + "Run:\\ngit -C <repo> log", file=sys.stderr)'''
+got = sorted(int(finding.split(":")[1]) for text, line_of in refusals(SOURCE) for finding in lint("h.py", text, line_of))
+want = [2, 3, 5, 8, 9, 11]
+check(got == want, f"lint on refusals: want lines {want}, got {got}")
 
 total = len(CASES) + len(TEXTS) + checked
 print(f"{total - failed}/{total} pass")
