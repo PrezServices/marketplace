@@ -244,9 +244,16 @@ The ticket you hold still finishes.
 
 ## 7. Close out
 
-- Remove the worktrees
-  (`git -C <repo> worktree remove ../tickets/<branch>/<repo>`, after
-  `git status` there is clean) and the empty `tickets/<branch>/`.
+- Remove each worktree, only when status is clean there, and then the empty
+  `tickets/<branch>/`. Each line is a command of its own, with `<root>` and the
+  other placeholders written out as `implement-task`'s section 2 says:
+
+  ```sh
+  cd <root>/tickets/<branch>/<repo> && git status --short
+  cd <root>
+  cd <repo> && git worktree remove <root>/tickets/<branch>/<repo>
+  cd <root>
+  ```
 - At a meta-repo root, the submodule pointer moves in its own PR.
 - When the ticket's container has a **Waves** section in its description, it
   is a planned project: follow

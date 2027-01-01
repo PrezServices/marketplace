@@ -84,19 +84,35 @@ Done when the ticket passes every row, or the user chose to resume.
   ```
 
   Go on when it exits 0 or 2, unless it names a repo as `not cloned` or
-  `could not clone`: that folder is not a repo of its own, and `git -C` in it
+  `could not clone`: that folder is not a repo of its own, and git run in it
   would act on the workspace, so stop and tell the user. Stop on
   `could not fetch` too: `origin/<base>` may be old. Otherwise exit 2 means a
   folder was skipped (local changes, commits on no branch, a diverged branch, a
   branch checked out elsewhere) and is named on stderr; the fetch still ran, so
   `origin/<base>` is current. Stop on any other exit and tell the user what it
-  printed. Then, for each repo:
+  printed. Then, for each repo, run the pair that fits its branch, each line as
+  a command of its own:
 
   ```sh
-  git -C <repo> worktree add ../tickets/<branch>/<repo> <branch>                     # the branch exists locally
-  git -C <repo> worktree add --track -b <branch> ../tickets/<branch>/<repo> origin/<branch>  # only on origin
-  git -C <repo> worktree add --no-track -b <branch> ../tickets/<branch>/<repo> origin/<base>  # new
+  # the branch exists locally
+  cd <repo> && git worktree add <root>/tickets/<branch>/<repo> <branch>
+  cd <root>
+  # only on origin
+  cd <repo> && git worktree add --track -b <branch> <root>/tickets/<branch>/<repo> origin/<branch>
+  cd <root>
+  # new
+  cd <repo> && git worktree add --no-track -b <branch> <root>/tickets/<branch>/<repo> origin/<base>
+  cd <root>
   ```
+
+  `<root>` is the workspace root's full path, as `pwd` prints it there (in a
+  worktree-isolated session, the session's own worktree). Write every
+  placeholder out as its value, never as a shell variable, `~` or `..`: an
+  isolated session refuses a path it cannot read from the command. Step back
+  with `cd <root>` each time, because a `cd` stays for the next command, and
+  from inside the submodule folder the guards refuse writes, the next
+  `cd <repo>` fails and `scripts/sync --branch` takes the submodule for the
+  workspace.
 
   `<base>` is the repo's configured branch, which the sync prints:
   `"${CLAUDE_PLUGIN_ROOT}/scripts/sync" --branch <repo>`. A repo pstack finds it
@@ -104,7 +120,12 @@ Done when the ticket passes every row, or the user chose to resume.
 - The pre-push gate. A repo with a `.githooks/install` blocks every push of
   a commit that has not passed its verify command. Run that script once in
   the repo, from the worktree (safe to re-run, and every worktree of the
-  clone shares it), so the gate is active before the first push.
+  clone shares it), so the gate is active before the first push:
+
+  ```sh
+  cd <root>/tickets/<branch>/<repo> && sh .githooks/install
+  cd <root>
+  ```
 
 ## 3. Plan the verification
 
