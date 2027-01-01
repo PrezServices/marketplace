@@ -362,7 +362,8 @@ Skip it only for work inside a single unit.
 ## Verify before asserting
 
 Every path, line number, function, column, enum value and cron expression
-goes in only after reading it on current `main` (`git -C <repo> pull` first).
+goes in only after reading it on current `main`
+(`"${CLAUDE_PLUGIN_ROOT}/scripts/sync" <repo>` from the workspace root first).
 Re-check anything a memory told you. Read the relevant pages
 of the knowledge base the project config names first; a ticket that
 contradicts it is a bug in the ticket.

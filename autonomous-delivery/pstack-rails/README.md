@@ -225,4 +225,6 @@ python3 scripts/port-cursor-plugin.py --check
 
 Add a case with every guard rule change, and a row to `test_sync.py` with every
 change to the sync. The other scripts and hooks have their own `test_*.py` next to
-them: add a case with every change.
+them: add a case with every change. `test_guards.py` also runs the shipped
+worktree commands through every Bash guard and fails on one a worktree-isolated
+session refuses.

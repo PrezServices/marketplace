@@ -16,9 +16,12 @@ wrote, and nothing else.
 ## 1. Open work first
 
 List `tickets/*/*`. Each worktree may hold unpushed commits. For each one,
-show its branch, `git -C <worktree> status --short` and unpushed commits, and
-let the user choose: remove it (after pushing) or keep it. Kept worktrees
-stay, and so does the `tickets/` line in `.gitignore`.
+show its branch, status and unpushed commits, and let the user choose: remove
+it (after pushing) or keep it. Kept worktrees stay, and so does the `tickets/`
+line in `.gitignore`. Status is
+`cd <worktree's full path> && git status --short`, then, on its own once that
+has returned (never side by side), `cd <root>` (the workspace root's full path,
+written out).
 
 ## 2. Show the removal
 

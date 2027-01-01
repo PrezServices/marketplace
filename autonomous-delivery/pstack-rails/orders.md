@@ -60,8 +60,11 @@ This workspace delivers through **pstack**, installed at `${PSTACK_ROOT}`.
 - Submodule folders, when there are any, stay clean. A change works in
   `tickets/<branch>/<repo>/` worktrees. Run `"${RAILS_ROOT}/scripts/sync" <repo>`
   (stop if it says `not cloned`, `could not clone` or `could not fetch`), then
-  `git -C <repo> worktree add ../tickets/<branch>/<repo> -b <branch> origin/<base>`,
-  with `<base>` printed by `"${RAILS_ROOT}/scripts/sync" --branch <repo>`.
+  `cd <repo> && git worktree add --no-track -b <branch> <root>/tickets/<branch>/<repo> origin/<base>`
+  and then, on its own once that has returned (never side by side),
+  `cd <root>`, since a `cd` stays for the next command. `<base>` is printed by `"${RAILS_ROOT}/scripts/sync" --branch <repo>`.
+  `<root>` is the workspace root's full path. Write it and the other
+  placeholders out, with no shell variable, `~` or `..`.
 <!-- end -->
 - Stage by path at the root. Guards refuse edits and git writes in a
   submodule folder, sweeping adds at the root, force pushes and pushes to

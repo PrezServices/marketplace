@@ -16,8 +16,11 @@ if tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
     sub = in_submodule(path) if path else None
     if sub:
         deny(f"{sub}/ is a submodule folder and stays on its configured branch. Work in a worktree at "
-             f"tickets/<branch>/{sub}/ (`git -C {sub} worktree add ../tickets/<branch>/{sub} -b <branch> origin/<base>`, "
-             f"<base> being what `scripts/sync --branch {sub}` prints).")
+             f"tickets/<branch>/{sub}/. From the workspace root, run "
+             f"`cd {sub} && git worktree add --no-track -b <branch> <root>/tickets/<branch>/{sub} origin/<base>`, "
+             f"then `cd <root>` on its own once that has returned, never side by side. "
+             f"<root> is the workspace root's full path, written out; "
+             f"<base> is what `scripts/sync --branch {sub}` prints.")
 
 if re.search(GIT + r"(?:commit|add|push|checkout|switch|reset|rebase|merge|stash|cherry-pick|am)\b", flat):
     for d in git_dirs():
