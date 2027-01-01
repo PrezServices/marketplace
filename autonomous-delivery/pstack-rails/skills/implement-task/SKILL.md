@@ -90,8 +90,10 @@ Done when the ticket passes every row, or the user chose to resume.
   folder was skipped (local changes, commits on no branch, a diverged branch, a
   branch checked out elsewhere) and is named on stderr; the fetch still ran, so
   `origin/<base>` is current. Stop on any other exit and tell the user what it
-  printed. Then, for each repo, run the pair that fits its branch, each line as
-  a command of its own:
+  printed. Then, for each repo, run the pair that fits its branch. Here and in
+  the gate install below, each line runs on its own, after the one before it has
+  returned, never side by side: sent together, the second can start before the
+  `cd` has finished.
 
   ```sh
   # the branch exists locally

@@ -194,7 +194,7 @@ for name, text in DOCUMENTS + [("the submodule refusal", REFUSAL)]:
     for command, following in zip(listed, listed[1:] + [""]):
         if not SHIPPED.search(command):
             continue
-        found.append(command)
+        found.append((name, command))
         if " && " in command:
             check(following == "cd <root>", f"{name}: `{command}` is not followed by the step back `cd <root>`")
         filled = command
@@ -205,14 +205,17 @@ for name, text in DOCUMENTS + [("the submodule refusal", REFUSAL)]:
         denied = [os.path.basename(argv[0]) for argv in GUARDS if not passes(argv, filled, cwd)]
         check(not denied and "<" not in filled, f"{name}: `{filled}`: denied by {denied}, or a placeholder is left")
 
-for what, pattern in [("new-branch add", r"^cd \S+ && git worktree add --no-track -b <branch> <root>/\S+ origin/<base>$"),
-                      ("only-on-origin add", r"^cd \S+ && git worktree add --track -b <branch> <root>/\S+ origin/<branch>$"),
-                      ("local-branch add", r"^cd \S+ && git worktree add <root>/\S+ <branch>$"),
-                      ("remove", r"^cd \S+ && git worktree remove <root>/\S+$"),
-                      ("status", r"&& git status --short$"),
-                      ("gate install", r"&& sh \.githooks/install$"),
-                      ("step back", r"^cd <root>$")]:
-    check(any(re.search(pattern, command) for command in found), f"shipped commands: found no {what}")
+# Each skill holds its own commands: a copy of one elsewhere does not stand in for it.
+IMPLEMENT, SHIP = "skills/implement-task/SKILL.md", "skills/ship-task/SKILL.md"
+for file, what, pattern in [(IMPLEMENT, "new-branch add", r"^cd \S+ && git worktree add --no-track -b <branch> <root>/\S+ origin/<base>$"),
+                            (IMPLEMENT, "only-on-origin add", r"^cd \S+ && git worktree add --track -b <branch> <root>/\S+ origin/<branch>$"),
+                            (IMPLEMENT, "local-branch add", r"^cd \S+ && git worktree add <root>/\S+ <branch>$"),
+                            (IMPLEMENT, "gate install", r"&& sh \.githooks/install$"),
+                            (SHIP, "status", r"&& git status --short$"),
+                            (SHIP, "remove", r"^cd \S+ && git worktree remove <root>/\S+$"),
+                            (None, "step back", r"^cd <root>$")]:
+    check(any(re.search(pattern, command) for name, command in found if file in (None, name)),
+          f"{file or 'shipped commands'}: found no {what}")
 
 # Nothing shipped holds a command a worktree-isolated session refuses.
 findings = [finding for name, text in DOCUMENTS for finding in lint(name, text)]

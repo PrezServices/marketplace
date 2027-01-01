@@ -245,8 +245,9 @@ The ticket you hold still finishes.
 ## 7. Close out
 
 - Remove each worktree, only when status is clean there, and then the empty
-  `tickets/<branch>/`. Each line is a command of its own, with `<root>` and the
-  other placeholders written out as `implement-task`'s section 2 says:
+  `tickets/<branch>/`. Each line runs on its own, after the one before it has
+  returned, never side by side, with `<root>` and the other placeholders written
+  out as `implement-task`'s section 2 says:
 
   ```sh
   cd <root>/tickets/<branch>/<repo> && git status --short
