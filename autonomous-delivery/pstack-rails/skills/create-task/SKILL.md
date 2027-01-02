@@ -68,17 +68,18 @@ table sets (started, in review, done or cancelled) keeps it: report it. This
 holds on an `update`, on a ticket you found and at the read-back.
 
 A `File: pass` ticket is found by its title alone, whatever its age and
-whatever `filed.json` holds. It is an open ticket of the container with "human
-QA pass" in its title, as "Find it first" says. When it exists, by that title
-or by `update`, read it, add the checks it lacks, keep what it holds and send
-all of it. A done or cancelled one is never it. When a `find, then create` line
-meets only such a ticket, create a new one. When an `update` line names one,
-add nothing to it and save no key for it (`scripts/shape-filing` will not let
-you replace the key). Report that its entry in `facts.md` needs its `Key:`
-removed under a new yes, and a new name when an earlier yes filed that name. Go
-on with the lines left that do not need it, but leave `done` unrun: the script
-refuses it anyway while a key is missing. `start` prints the pass ticket last,
-so in this mode a build ticket names it by its title.
+whatever `filed.json` holds. It is the container's open pass ticket, as "Find it
+first" tells it from a ticket that only mentions the human QA pass. When it
+exists, found by title or named by an `update` line, read it, add the checks it
+lacks, keep what it holds and send all of it. A done or cancelled one is never
+it. When a `find, then create` line meets only such a ticket, create a new one.
+When an `update` line names one, add nothing to it and save no key for it
+(`scripts/shape-filing` will not let you replace the key). Report that its entry
+in `facts.md` needs its `Key:` removed under a new yes, and a new entry label
+(such as `Q2` for `Q`) when an earlier yes filed that label. Its title can stay.
+Go on with the lines left that do not need it, but leave `done` unrun: the
+script refuses it anyway while a key is missing. `start` prints the pass ticket
+last, so in this mode a build ticket names it by its title.
 
 Right after each create or update, and after a ticket you found, and before
 the next one, save its key:
@@ -268,14 +269,16 @@ ticket is made of human-only checks.
   check, find or create the pass ticket, then name it in that build ticket's
   Non-goals. To find it, search the container's open tickets for the config's
   `Human QA label` plus "human QA pass" in the title, in any spelling of the
-  project or the person, not only the exact title. An open ticket with those
-  words in its title and no label is it too: give it the label when the config
-  names one. When one is found, add the check to it. When there is none, create
-  it. Never make a second open one. A done or cancelled pass ticket is never
-  reused or reopened: its wave is closed, so the next wave gets a new one. A
-  ticket with no container searches the team's open tickets the same way, and
-  matches the project's name too, since other projects' pass tickets are in
-  that list.
+  project or the person, not only the exact title. An open ticket without the
+  label is it only when its title has the pass ticket's own form,
+  "<project>: human QA pass (<person>)", in any spelling: give it the label when
+  the config names one. A title that only mentions the human QA pass, such as
+  that of a `setup` or build ticket, is another ticket. When one is found, add
+  the check to it. When there is none, create it. Never make a second open one.
+  A done or cancelled pass ticket is never reused or reopened: its wave is
+  closed, so the next wave gets a new one. A ticket with no container searches
+  the team's open tickets the same way, and matches the project's name too,
+  since other projects' pass tickets are in that list.
 - **Keep the autonomous form.** When a build ticket's behaviour also has a
   human-only check, the ticket keeps the form of that check a session can run
   (for example, the verdict proven from data and tests) and names the pass
