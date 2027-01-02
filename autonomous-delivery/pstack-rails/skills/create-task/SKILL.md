@@ -68,8 +68,18 @@ table sets (started, in review, done or cancelled) keeps it: report it. This
 holds on an `update`, on a ticket you found and at the read-back.
 
 A `File: pass` ticket is found by its title alone, whatever its age and
-whatever `filed.json` holds. When it exists, by that title or by `update`,
-read it, add the checks it lacks, keep what it holds and send all of it.
+whatever `filed.json` holds. It is the container's open pass ticket, as "Find it
+first" tells it from a ticket that only mentions the human QA pass. When it
+exists, found by title or named by an `update` line, read it, add the checks it
+lacks, keep what it holds and send all of it. A done or cancelled one is never
+it. When a `find, then create` line meets only such a ticket, create a new one.
+When an `update` line names one, add nothing to it and save no key for it
+(`scripts/shape-filing` will not let you replace the key). Report that its entry
+in `facts.md` needs its `Key:` removed under a new yes, and a new entry label
+(such as `Q2` for `Q`) when an earlier yes filed that label. Its title can stay.
+Go on with the lines left that do not need it, but leave `done` unrun: the
+script refuses it anyway while a key is missing. `start` prints the pass ticket
+last, so in this mode a build ticket names it by its title.
 
 Right after each create or update, and after a ticket you found, and before
 the next one, save its key:
@@ -230,9 +240,12 @@ exists on `main` plus this ticket's diff, before the ticket can be Done.
 criteria and QA cover only what a coding session can verify on its own: tests,
 scripts, test accounts the session holds a token for, dev deploys and
 read-only production checks. A check only a person can do never goes in the
-build ticket. It goes in the container's **human QA pass** ticket, which the
-owner clears in one sitting at the end of a wave. The build ticket closes on
-what was proven and names the pass ticket.
+build ticket. It goes in the container's **human QA pass** ticket. That is the
+person's QA: the owner clears it at the end of a wave, in one sitting per wave,
+never one per ticket. The session still QAs each build ticket on every stage.
+The build ticket closes on what was proven and names the pass ticket. This rule
+is about build tickets only: a `setup` ticket is a person's work, and the pass
+ticket is made of human-only checks.
 
 | Needs | Human-only | A session can run it |
 | --- | --- | --- |
@@ -244,17 +257,28 @@ what was proven and names the pass ticket.
 | A step in an owner's console (Google Workspace admin, a registrar, a bank) | yes | no |
 | Anything not listed | ask: can a session run it today with what it holds? If not, human-only | |
 
-- **The pass ticket.** There is one per container, titled "<Project short
-  name>: human QA pass (<first name of the person who clears it>)", in
-  `backlog`, with the seven sections and the label from the **Tracker**
-  section's `Human QA label` line. Its acceptance criteria are the human-only
-  checks. Each one gives the exact prompt or step to type, the account to use,
-  and the expected line or screen, so the owner can paste it. Each names the
-  build ticket it belongs to.
-- **Find it first.** Before filing a human-only check, search the container's
-  tickets by that title. When it exists, add the check to it. When it is
-  missing, create it. Never make a second one. A ticket with no container
-  searches the team's open tickets by the same title.
+- **The pass ticket.** There is one open pass ticket per container at a time,
+  titled "<Project short name>: human QA pass (<first name of the person who
+  clears it>)", in `backlog`, with the seven sections and the label from the
+  **Tracker** section's `Human QA label` line. Its acceptance criteria are the
+  human-only checks. Each one gives the exact prompt or step to type, the
+  account to use, and the expected line or screen, so the owner can paste it.
+  Each names the build ticket it belongs to, by its title until that ticket has
+  a key.
+- **Find it first.** Before filing a build ticket whose work has a human-only
+  check, find or create the pass ticket, then name it in that build ticket's
+  Non-goals. To find it, search the container's open tickets for the config's
+  `Human QA label` plus "human QA pass" in the title, in any spelling of the
+  project or the person, not only the exact title. An open ticket without the
+  label is it only when its title has the pass ticket's own form,
+  "<project>: human QA pass (<person>)", in any spelling: give it the label when
+  the config names one. A title that only mentions the human QA pass, such as
+  that of a `setup` or build ticket, is another ticket. When one is found, add
+  the check to it. When there is none, create it. Never make a second open one.
+  A done or cancelled pass ticket is never reused or reopened: its wave is
+  closed, so the next wave gets a new one. A ticket with no container searches
+  the team's open tickets the same way, and matches the project's name too,
+  since other projects' pass tickets are in that list.
 - **Keep the autonomous form.** When a build ticket's behaviour also has a
   human-only check, the ticket keeps the form of that check a session can run
   (for example, the verdict proven from data and tests) and names the pass
@@ -417,10 +441,11 @@ run.
    work filed for later stays out. When unsure which, ask.
 5. **Assignee.** The human driving the session, resolved through the adapter.
    Never unassigned, never the agent.
-6. **Human-only checks.** No acceptance criterion needs a person's device,
-   account or console. Each one that does is in the container's human QA pass
-   ticket, found by its title first, and the build ticket names that ticket in
-   its Non-goals.
+6. **Human-only checks.** No build ticket's acceptance criteria need a
+   person's device, account or console. Each check that does is in the
+   container's open human QA pass ticket, found or created first ("Find it
+   first"), and the build ticket names that ticket in its Non-goals. This item
+   does not apply to the pass ticket itself or to a `setup` ticket.
 
 A filed ticket is ready to build once it carries the config's `Ready cue`,
 when there is one. Then "implement <KEY>" hands it to pstack through

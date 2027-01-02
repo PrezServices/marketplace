@@ -74,7 +74,11 @@ what it can't tell you, one question at a time:
   what exists. A logical status with no real match stays blank; tell the
   user. When the tracker's tools aren't connected, say which to connect and
   wait.
-- **Ready cue and planning alarm**, with an adapter only. Ask for the
+- **Human QA label, ready cue and planning alarm**, with an adapter only. Ask
+  for the `Human QA label`, the label that marks the ticket holding the checks
+  only a person can do. List the tracker's real labels with the adapter's tools
+  when you ask, and write the answer into the Tracker section, `none` when the
+  user has none. Creating a label is the person's call. Then ask for the
   `Ready cue`, the label that marks a ticket ready to build, or `none`. Then
   ask for the `Planning alarm`, an amount in USD or `none`. Write the
   `One yes` and `Approver` lines with the template's values, without asking.
